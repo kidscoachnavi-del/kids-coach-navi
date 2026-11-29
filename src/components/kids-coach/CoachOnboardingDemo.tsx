@@ -6,6 +6,12 @@ import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import { SPORT_CATEGORIES, AREA_LIST } from '@/data/kids-coach-mock';
 import {
+  COACHING_EXPERIENCE_OPTIONS,
+  COACH_QUALIFICATION_OPTIONS,
+  QUALIFICATION_OTHER_OPTION,
+  formatCoachQualifications,
+} from '@/lib/kcn-coach-qualifications';
+import {
   CheckCircle2,
   Shield,
   ExternalLink,
@@ -29,6 +35,9 @@ export default function CoachOnboardingDemo() {
   const [displayName, setDisplayName] = useState('');
   const [coachEmail, setCoachEmail] = useState('');
   const [title, setTitle] = useState('');
+  const [coachingExperienceYears, setCoachingExperienceYears] = useState('');
+  const [selectedQualifications, setSelectedQualifications] = useState<string[]>([]);
+  const [qualificationOther, setQualificationOther] = useState('');
   const [selectedSports, setSelectedSports] = useState<string[]>([]);
   const [selectedAreas, setSelectedAreas] = useState<string[]>([]);
   const [bio, setBio] = useState('');
@@ -232,12 +241,35 @@ export default function CoachOnboardingDemo() {
   const isComplianceReady = hasAvatar && hasVerifiedLiveSelfie;
   const canSubmit = isComplianceReady && agreedToTerms;
 
+  const hasOtherQualification = selectedQualifications.includes(QUALIFICATION_OTHER_OPTION);
+  const formattedQualifications = formatCoachQualifications(
+    selectedQualifications,
+    hasOtherQualification ? qualificationOther : ''
+  );
+
+  const toggleQualification = (qualification: string) => {
+    setSelectedQualifications((prev) => {
+      if (prev.includes(qualification)) {
+        if (qualification === QUALIFICATION_OTHER_OPTION) {
+          setQualificationOther('');
+        }
+        return prev.filter((item) => item !== qualification);
+      }
+      return [...prev, qualification];
+    });
+  };
+
   const handleCompleteOnboarding = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!canSubmit || isSubmitting) return;
 
     if (!coachEmail.trim()) {
       setSubmitError('ご連絡・審査結果通知用のメールアドレスをご入力ください。');
+      return;
+    }
+
+    if (!coachingExperienceYears) {
+      setSubmitError('指導経験年数を選択してください。');
       return;
     }
 
@@ -252,6 +284,9 @@ export default function CoachOnboardingDemo() {
           displayName,
           email: coachEmail.trim(),
           title,
+          coachingExperienceYears,
+          qualifications: selectedQualifications,
+          qualificationOther: hasOtherQualification ? qualificationOther.trim() : '',
           selectedSports,
           selectedAreas,
           bio,
@@ -354,6 +389,16 @@ export default function CoachOnboardingDemo() {
                 <div>
                   登録メール：<strong className="text-[#2C2B29] font-en">{coachEmail}</strong>
                 </div>
+                {coachingExperienceYears && (
+                  <div>
+                    指導経験：<strong className="text-[#2C2B29]">{coachingExperienceYears}</strong>
+                  </div>
+                )}
+                {formattedQualifications.length > 0 && (
+                  <div>
+                    保有資格：<strong className="text-[#2C2B29]">{formattedQualifications.join('・')}</strong>
+                  </div>
+                )}
                 <div>
                   種目：<strong className="text-[#2C2B29]">{selectedSports.join('・') || '未選択'}</strong>
                 </div>
@@ -471,19 +516,94 @@ export default function CoachOnboardingDemo() {
                   </div>
                 </div>
 
-                <div>
-                  <label htmlFor="coach-title" className="block font-bold text-[#2C2B29] mb-1">
-                    肩書き・競技実績 <span className="text-[#E3644F]">*</span>
-                  </label>
-                  <input
-                    id="coach-title"
-                    type="text"
-                    required
-                    placeholder="例: 元水泳選手・指導歴5年 / 小学校体育専門"
-                    value={title}
-                    onChange={(e) => setTitle(e.target.value)}
-                    className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"
-                  />
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label htmlFor="coach-title" className="block font-bold text-[#2C2B29] mb-1">
+                      肩書き・競技実績 <span className="text-[#E3644F]">*</span>
+                    </label>
+                    <input
+                      id="coach-title"
+                      type="text"
+                      required
+                      placeholder="例: 元水泳選手・指導歴5年 / 小学校体育専門"
+                      value={title}
+                      onChange={(e) => setTitle(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"
+                    />
+                  </div>
+                  <div>
+                    <label htmlFor="coach-experience" className="block font-bold text-[#2C2B29] mb-1">
+                      指導経験年数 <span className="text-[#E3644F]">*</span>
+                    </label>
+                    <select
+                      id="coach-experience"
+                      required
+                      value={coachingExperienceYears}
+                      onChange={(e) => setCoachingExperienceYears(e.target.value)}
+                      className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"
+                    >
+                      <option value="">選択してください</option>
+                      {COACHING_EXPERIENCE_OPTIONS.map((option) => (
+                        <option key={option} value={option}>
+                          {option}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                </div>
+
+                {/* 保有資格（任意・複数選択可） */}
+                <div className="space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="font-bold text-[#2C2B29]">
+                      保有資格（複数選択可・任意）
+                    </span>
+                    <span className="text-[10px] text-[#5E5B54]">
+                      資格がない場合は未選択のままで問題ありません
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {COACH_QUALIFICATION_OPTIONS.map((qualification) => {
+                      const checked = selectedQualifications.includes(qualification);
+                      return (
+                        <label
+                          key={qualification}
+                          className={`flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl border text-xs font-bold transition-colors cursor-pointer select-none ${
+                            checked
+                              ? 'bg-[#D2E7DF]/45 border-[#3E8E84] text-[#2C2B29]'
+                              : 'bg-[#FDFBF7] border-[#EADBCC] text-[#5E5B54] hover:border-[#3E8E84]/70'
+                          }`}
+                        >
+                          <input
+                            type="checkbox"
+                            checked={checked}
+                            onChange={() => toggleQualification(qualification)}
+                            className="rounded border-[#EADBCC] text-[#3E8E84] focus:ring-[#3E8E84]"
+                          />
+                          <span>{qualification}</span>
+                        </label>
+                      );
+                    })}
+                  </div>
+                  {hasOtherQualification && (
+                    <div className="pt-1">
+                      <label
+                        htmlFor="coach-qualification-other"
+                        className="block text-[11px] font-bold text-[#5E5B54] mb-1"
+                      >
+                        その他の保有資格（自由記述）
+                      </label>
+                      <input
+                        id="coach-qualification-other"
+                        type="text"
+                        maxLength={200}
+                        placeholder="例: 日本赤十字社 水上安全法救助員、JATI-ATI など"
+                        value={qualificationOther}
+                        onChange={(e) => setQualificationOther(e.target.value)}
+                        className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 <div>

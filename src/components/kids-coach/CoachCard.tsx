@@ -57,6 +57,11 @@ export default function CoachCard({ coach, slots = [], wide = false }: CoachCard
               <span className="text-[10px] font-bold text-[#5E5B54] bg-[#FDFBF7] border border-[#EADBCC] px-2 py-0.5 rounded-full">
                 対象: {coach.targetAges}
               </span>
+              {coach.coachingExperienceYears && (
+                <span className="text-[10px] font-bold text-[#5E5B54] bg-[#FDFBF7] border border-[#EADBCC] px-2 py-0.5 rounded-full">
+                  指導経験: {coach.coachingExperienceYears}
+                </span>
+              )}
             </div>
 
             <h3 className="font-heading font-bold text-[#2C2B29] text-base sm:text-lg truncate group-hover:text-[#E3644F] transition-colors">

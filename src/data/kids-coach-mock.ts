@@ -34,6 +34,9 @@ export interface Coach {
   targetAges: string; // 対象年齢
   message: string;
   isVerified: boolean; // 身元確認済みフラグ
+  coachingExperienceYears?: string | null;
+  qualifications?: string[] | null;
+  qualificationOther?: string | null;
   publishedServices?: PublishedCoachService[];
 }
 

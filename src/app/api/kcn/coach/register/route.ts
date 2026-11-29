@@ -7,6 +7,11 @@ import {
   formatSequentialCoachApplicationNumber,
   getCurrentYearMonthJst,
 } from '@/lib/kcn-application-number';
+import {
+  formatCoachQualifications,
+  isValidCoachingExperienceYears,
+  normalizeCoachQualificationsInput,
+} from '@/lib/kcn-coach-qualifications';
 
 const CONTACT_RECIPIENT =
   process.env.CONTACT_TO_EMAIL || 'info.swimpartners@gmail.com';
@@ -21,6 +26,21 @@ function isMissingApplicationNumberColumnError(err: {
   return (
     (code === '42703' || code === 'PGRST204') &&
     message.includes('application_number')
+  );
+}
+
+function isMissingQualificationColumnError(err: {
+  code?: string | null;
+  message?: string | null;
+} | null): boolean {
+  if (!err) return false;
+  const code = err.code || '';
+  const message = err.message || '';
+  return (
+    (code === '42703' || code === 'PGRST204') &&
+    (message.includes('coaching_experience_years') ||
+      message.includes('qualifications') ||
+      message.includes('qualification_other'))
   );
 }
 
@@ -114,6 +134,26 @@ export async function POST(req: NextRequest) {
     const targetAreas = Array.isArray(body?.selectedAreas)
       ? body.selectedAreas.filter((a: unknown): a is string => typeof a === 'string')
       : [];
+    const rawExperience =
+      typeof body?.coachingExperienceYears === 'string'
+        ? body.coachingExperienceYears.trim()
+        : '';
+    if (rawExperience && !isValidCoachingExperienceYears(rawExperience)) {
+      return NextResponse.json(
+        { error: '指導経験年数の選択値が不正です。' },
+        { status: 400 }
+      );
+    }
+    const coachingExperienceYears = rawExperience || null;
+    const { qualifications, qualificationOther } =
+      normalizeCoachQualificationsInput(
+        body?.qualifications,
+        body?.qualificationOther
+      );
+    const formattedQualifications = formatCoachQualifications(
+      qualifications,
+      qualificationOther
+    );
 
     if (!displayName || !email || !title || !avatarUrl || !liveSelfieUrl) {
       return NextResponse.json(
@@ -196,7 +236,7 @@ export async function POST(req: NextRequest) {
       ? new Date().toISOString()
       : parsedSelfieDate.toISOString();
 
-    const baseProfilePayload = {
+    const coreProfilePayload = {
       id: existingUser.id,
       display_name: displayName,
       title,
@@ -209,6 +249,44 @@ export async function POST(req: NextRequest) {
       review_status: 'pending_review' as const,
     };
 
+    const qualificationFields = {
+      coaching_experience_years: coachingExperienceYears,
+      qualifications,
+      qualification_other: qualificationOther,
+    };
+
+    const upsertWithQualificationFallback = async (
+      extraPayload: Record<string, unknown>
+    ) => {
+      const firstTry = await supabase
+        .from('kcn_coach_profiles')
+        .upsert(
+          {
+            ...coreProfilePayload,
+            ...qualificationFields,
+            ...extraPayload,
+          },
+          { onConflict: 'id' }
+        );
+
+      if (!firstTry.error || !isMissingQualificationColumnError(firstTry.error)) {
+        return firstTry;
+      }
+
+      console.warn(
+        '[KCN Coach Register] 指導経験・資格カラム未適用（マイグレーション待ち）のため基本項目のみで保存します。'
+      );
+      return supabase
+        .from('kcn_coach_profiles')
+        .upsert(
+          {
+            ...coreProfilePayload,
+            ...extraPayload,
+          },
+          { onConflict: 'id' }
+        );
+    };
+
     const yearMonth = getCurrentYearMonthJst();
     let applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
     let profileErr: { code?: string; message?: string } | null = null;
@@ -219,23 +297,15 @@ export async function POST(req: NextRequest) {
 
       if (!issued.applicationNumber) {
         // DBマイグレーション未適用時フォールバック（既存動作を維持）
-        const { error } = await supabase
-          .from('kcn_coach_profiles')
-          .upsert(baseProfilePayload, { onConflict: 'id' });
+        const { error } = await upsertWithQualificationFallback({});
         profileErr = error;
         applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
         break;
       }
 
-      const { error } = await supabase
-        .from('kcn_coach_profiles')
-        .upsert(
-          {
-            ...baseProfilePayload,
-            application_number: issued.applicationNumber,
-          },
-          { onConflict: 'id' }
-        );
+      const { error } = await upsertWithQualificationFallback({
+        application_number: issued.applicationNumber,
+      });
 
       if (!error) {
         applicationNumber = issued.applicationNumber;
@@ -247,9 +317,7 @@ export async function POST(req: NextRequest) {
         console.warn(
           '[KCN Coach Register] application_number カラム未適用のため旧形式で保存します。'
         );
-        const { error: fallbackErr } = await supabase
-          .from('kcn_coach_profiles')
-          .upsert(baseProfilePayload, { onConflict: 'id' });
+        const { error: fallbackErr } = await upsertWithQualificationFallback({});
         profileErr = fallbackErr;
         applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
         break;
@@ -310,6 +378,10 @@ export async function POST(req: NextRequest) {
             `申請番号：${applicationNumber}`,
             `お名前：${displayName}`,
             `肩書き：${title}`,
+            ...(coachingExperienceYears ? [`指導経験年数：${coachingExperienceYears}`] : []),
+            ...(formattedQualifications.length > 0
+              ? [`保有資格：${formattedQualifications.join(' / ')}`]
+              : []),
             `指導種目：${sportCategories.join(' / ') || '未設定'}`,
             `対応エリア：${targetAreas.join(' / ') || '未設定'}`,
             `━━━━━━━━━━━━━━━━━━━━━━`,
@@ -338,6 +410,10 @@ export async function POST(req: NextRequest) {
             `お名前: ${displayName}`,
             `メールアドレス: ${email}`,
             `肩書き: ${title}`,
+            ...(coachingExperienceYears ? [`指導経験年数: ${coachingExperienceYears}`] : []),
+            ...(formattedQualifications.length > 0
+              ? [`保有資格: ${formattedQualifications.join(' / ')}`]
+              : []),
             `指導種目: ${sportCategories.join(' / ') || '未設定'}`,
             `対応エリア: ${targetAreas.join(' / ') || '未設定'}`,
             ``,
@@ -369,6 +445,10 @@ export async function POST(req: NextRequest) {
             `• 申請番号: ${applicationNumber}`,
             `• お名前: ${displayName}`,
             `• Email: ${email}`,
+            ...(coachingExperienceYears ? [`• 指導経験年数: ${coachingExperienceYears}`] : []),
+            ...(formattedQualifications.length > 0
+              ? [`• 保有資格: ${formattedQualifications.join(', ')}`]
+              : []),
             `• 種目: ${sportCategories.join(', ') || '未設定'}`,
             `• エリア: ${targetAreas.join(', ') || '未設定'}`,
             `• 審査ページ: ${origin}/admin/kcn`,

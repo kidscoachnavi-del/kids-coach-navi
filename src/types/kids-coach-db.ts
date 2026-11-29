@@ -22,6 +22,9 @@ export interface CoachProfile {
   avg_rating: number;
   total_completed_lessons: number;
   application_number?: string | null;
+  coaching_experience_years?: string | null;
+  qualifications?: string[] | null;
+  qualification_other?: string | null;
   created_at: string;
 }
 
