@@ -64,6 +64,8 @@ export default function CheckoutPage() {
       display_name: string;
       title: string;
       avatar_url: string;
+      avg_rating?: number | string | null;
+      total_completed_lessons?: number | null;
     };
   } | null>(null);
 
@@ -92,6 +94,8 @@ export default function CheckoutPage() {
         display_name: liveSlotData.coach.display_name,
         title: liveSlotData.coach.title,
         avatar_url: liveSlotData.coach.avatar_url || fallbackCoach.avatar_url,
+        avg_rating: Number(liveSlotData.coach.avg_rating ?? 0),
+        total_completed_lessons: Number(liveSlotData.coach.total_completed_lessons ?? 0),
       }
     : fallbackCoach;
 
@@ -779,10 +783,16 @@ export default function CheckoutPage() {
                       担当コーチ
                     </span>
                     <div className="font-heading font-bold text-sm text-[#2C2B29] mt-0.5">{coach.display_name} コーチ</div>
-                    <span className="inline-flex items-center gap-1 text-[10px] text-[#5E5B54] font-bold font-en whitespace-nowrap">
-                      <Star className="w-3 h-3 fill-[#E3644F] text-[#E3644F] shrink-0" strokeWidth={1.75} />
-                      <span>{coach.avg_rating} (指導実績{coach.total_completed_lessons}件)</span>
-                    </span>
+                    {Number(coach.total_completed_lessons || 0) > 0 ? (
+                      <span className="inline-flex items-center gap-1 text-[10px] text-[#5E5B54] font-bold font-en whitespace-nowrap">
+                        <Star className="w-3 h-3 fill-[#E3644F] text-[#E3644F] shrink-0" strokeWidth={1.75} />
+                        <span>{coach.avg_rating} (指導実績{coach.total_completed_lessons}件)</span>
+                      </span>
+                    ) : (
+                      <span className="inline-flex items-center gap-1 text-[10px] text-[#5E5B54] font-bold whitespace-nowrap">
+                        <span>新規登録コーチ</span>
+                      </span>
+                    )}
                   </div>
                 </div>
 

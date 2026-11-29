@@ -16,6 +16,7 @@ import {
   Wallet,
   ZoomIn,
   X,
+  AlertTriangle,
 } from 'lucide-react';
 
 type TabKey = 'parents' | 'bookings' | 'coaches' | 'demands';
@@ -105,15 +106,28 @@ export default function KcnAdminDashboardClient() {
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingCoachId, setUpdatingCoachId] = useState<string | null>(null);
   const [previewCoach, setPreviewCoach] = useState<KcnCoach | null>(null);
+  const [confirmAction, setConfirmAction] = useState<{
+    coach: KcnCoach;
+    action: 'approve' | 'reject';
+  } | null>(null);
+  const [photoCompareChecked, setPhotoCompareChecked] = useState(false);
 
   useEffect(() => {
-    if (!previewCoach) return;
+    if (!previewCoach && !confirmAction) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setPreviewCoach(null);
+      if (e.key !== 'Escape') return;
+      if (confirmAction) {
+        if (updatingCoachId !== confirmAction.coach.id) {
+          setConfirmAction(null);
+          setPhotoCompareChecked(false);
+        }
+        return;
+      }
+      if (previewCoach) setPreviewCoach(null);
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewCoach]);
+  }, [previewCoach, confirmAction, updatingCoachId]);
 
   const [summary, setSummary] = useState<KcnSummary>({
     totalSales: 0,
@@ -157,19 +171,54 @@ export default function KcnAdminDashboardClient() {
     loadData();
   }, []);
 
-  const handleReviewAction = async (coachId: string, action: 'approve' | 'reject') => {
+  const openConfirmModal = (coach: KcnCoach, action: 'approve' | 'reject') => {
+    setPhotoCompareChecked(false);
+    setConfirmAction({ coach, action });
+  };
+
+  const closeConfirmModal = () => {
+    if (confirmAction && updatingCoachId === confirmAction.coach.id) return;
+    setConfirmAction(null);
+    setPhotoCompareChecked(false);
+  };
+
+  const handleReviewAction = async (
+    coachId: string,
+    action: 'approve' | 'reject'
+  ): Promise<boolean> => {
     setUpdatingCoachId(coachId);
+    setErrorMsg(null);
     try {
       const res = await fetch('/api/admin/kcn', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ coachId, action }),
       });
-      if (res.ok) {
-        await loadData();
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        setErrorMsg(data?.error || '審査ステータスの更新に失敗しました。');
+        return false;
       }
+      await loadData();
+      return true;
+    } catch {
+      setErrorMsg('通信エラーが発生しました。');
+      return false;
     } finally {
       setUpdatingCoachId(null);
+    }
+  };
+
+  const handleConfirmReviewAction = async () => {
+    if (!confirmAction) return;
+    if (confirmAction.action === 'approve' && !photoCompareChecked) return;
+    const ok = await handleReviewAction(confirmAction.coach.id, confirmAction.action);
+    if (ok) {
+      setConfirmAction(null);
+      setPhotoCompareChecked(false);
+      if (previewCoach?.id === confirmAction.coach.id) {
+        setPreviewCoach(null);
+      }
     }
   };
 
@@ -562,7 +611,7 @@ export default function KcnAdminDashboardClient() {
                     <button
                       type="button"
                       disabled={isBusy || c.review_status === 'approved'}
-                      onClick={() => handleReviewAction(c.id, 'approve')}
+                      onClick={() => openConfirmModal(c, 'approve')}
                       className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
@@ -571,7 +620,7 @@ export default function KcnAdminDashboardClient() {
                     <button
                       type="button"
                       disabled={isBusy || c.review_status === 'rejected'}
-                      onClick={() => handleReviewAction(c.id, 'reject')}
+                      onClick={() => openConfirmModal(c, 'reject')}
                       className="h-9 px-4 rounded-full bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                     >
                       <XCircle className="w-3.5 h-3.5" />
@@ -702,10 +751,7 @@ export default function KcnAdminDashboardClient() {
                     updatingCoachId === previewCoach.id ||
                     previewCoach.review_status === 'approved'
                   }
-                  onClick={async () => {
-                    await handleReviewAction(previewCoach.id, 'approve');
-                    setPreviewCoach(null);
-                  }}
+                  onClick={() => openConfirmModal(previewCoach, 'approve')}
                   className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
@@ -717,16 +763,146 @@ export default function KcnAdminDashboardClient() {
                     updatingCoachId === previewCoach.id ||
                     previewCoach.review_status === 'rejected'
                   }
-                  onClick={async () => {
-                    await handleReviewAction(previewCoach.id, 'reject');
-                    setPreviewCoach(null);
-                  }}
+                  onClick={() => openConfirmModal(previewCoach, 'reject')}
                   className="h-9 px-4 rounded-full bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                   <span>却下</span>
                 </button>
               </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 承認・却下の確認モーダル */}
+      {confirmAction && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={closeConfirmModal}
+          className="fixed inset-0 z-[60] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden"
+          >
+            <div
+              className={`px-5 py-4 flex items-center justify-between ${
+                confirmAction.action === 'approve'
+                  ? 'bg-[#3E8E84] text-white'
+                  : 'bg-rose-600 text-white'
+              }`}
+            >
+              <div className="flex items-center gap-2">
+                {confirmAction.action === 'approve' ? (
+                  <CheckCircle2 className="w-5 h-5 shrink-0" />
+                ) : (
+                  <AlertTriangle className="w-5 h-5 shrink-0" />
+                )}
+                <h3 className="text-sm sm:text-base font-bold">
+                  {confirmAction.action === 'approve'
+                    ? 'コーチ審査を承認して公開しますか？'
+                    : 'コーチ審査を却下しますか？'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={closeConfirmModal}
+                disabled={updatingCoachId === confirmAction.coach.id}
+                aria-label="閉じる"
+                className="p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                <div className="text-sm font-black text-slate-900">
+                  {confirmAction.coach.display_name} コーチ
+                </div>
+                <div className="text-xs text-slate-500">{confirmAction.coach.title}</div>
+              </div>
+
+              {confirmAction.action === 'approve' ? (
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    承認を確定すると、このコーチのプロフィールが公開サイトに掲載されます。誤公開を防ぐため、公開顔写真と本人確認撮影写真の比較が完了していることを確認してください。
+                  </p>
+                  {!previewCoach && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = confirmAction.coach;
+                        closeConfirmModal();
+                        setPreviewCoach(target);
+                      }}
+                      className="text-xs font-bold text-[#3E8E84] hover:underline inline-flex items-center gap-1 cursor-pointer"
+                    >
+                      <ZoomIn className="w-3.5 h-3.5" />
+                      <span>写真を拡大比較して確認する</span>
+                    </button>
+                  )}
+                  <label className="flex items-start gap-2.5 p-3.5 rounded-2xl border border-emerald-200 bg-emerald-50/60 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={photoCompareChecked}
+                      onChange={(e) => setPhotoCompareChecked(e.target.checked)}
+                      className="mt-0.5 rounded border-emerald-400 text-[#3E8E84] focus:ring-[#3E8E84]"
+                    />
+                    <span className="text-xs font-bold text-slate-800 leading-relaxed">
+                      写真比較を確認しました
+                    </span>
+                  </label>
+                </div>
+              ) : (
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  却下を確定すると、このコーチの審査ステータスは「却下（非公開）」に更新されます。よろしいですか？
+                </p>
+              )}
+            </div>
+
+            <div className="px-5 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={closeConfirmModal}
+                disabled={updatingCoachId === confirmAction.coach.id}
+                className="h-9 px-4 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+              >
+                キャンセル
+              </button>
+              {confirmAction.action === 'approve' ? (
+                <button
+                  type="button"
+                  onClick={handleConfirmReviewAction}
+                  disabled={
+                    !photoCompareChecked || updatingCoachId === confirmAction.coach.id
+                  }
+                  className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  {updatingCoachId === confirmAction.coach.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <CheckCircle2 className="w-3.5 h-3.5" />
+                  )}
+                  <span>承認を確定する</span>
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={handleConfirmReviewAction}
+                  disabled={updatingCoachId === confirmAction.coach.id}
+                  className="h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                >
+                  {updatingCoachId === confirmAction.coach.id ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <XCircle className="w-3.5 h-3.5" />
+                  )}
+                  <span>却下を確定する</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
