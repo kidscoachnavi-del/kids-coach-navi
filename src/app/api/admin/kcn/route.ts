@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendKcnMail, KCN_CONTACT_EMAIL } from '@/lib/kcn-email';
+import { resolveCoachApplicationNumber } from '@/lib/kcn-application-number';
 
 async function assertAdmin() {
   const supabase = await createClient();
@@ -97,6 +98,11 @@ export async function GET() {
         };
       });
 
+    const enrichedCoaches = (coaches || []).map((c) => ({
+      ...c,
+      application_number: resolveCoachApplicationNumber(c),
+    }));
+
     const activeBookings = (bookings || []).filter((b) =>
       ['confirmed', 'completion_reported', 'completed'].includes(b.status)
     );
@@ -105,7 +111,7 @@ export async function GET() {
       (sum, b) => sum + (b.platform_fee || 0),
       0
     );
-    const pendingReviewCount = (coaches || []).filter(
+    const pendingReviewCount = enrichedCoaches.filter(
       (c) => c.review_status === 'pending_review'
     ).length;
 
@@ -116,12 +122,12 @@ export async function GET() {
         totalBookings: (bookings || []).length,
         activeBookingsCount: activeBookings.length,
         parentCount: parents.length,
-        coachCount: (coaches || []).length,
+        coachCount: enrichedCoaches.length,
         pendingReviewCount,
         demandCount: (demands || []).length,
       },
       parents,
-      coaches: coaches || [],
+      coaches: enrichedCoaches,
       bookings: enrichedBookings,
       demands: demands || [],
     });
