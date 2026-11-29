@@ -11,11 +11,17 @@ export interface User {
   created_at: string;
 }
 
+export type CoachReviewStatus =
+  | 'awaiting_photos'
+  | 'pending_review'
+  | 'approved'
+  | 'rejected';
+
 export interface CoachProfile {
   id: string;
   display_name: string;
   title: string;
-  avatar_url: string;
+  avatar_url: string | null;
   bio: string;
   stripe_account_id?: string;
   stripe_payouts_enabled: boolean;
@@ -25,6 +31,7 @@ export interface CoachProfile {
   coaching_experience_years?: string | null;
   qualifications?: string[] | null;
   qualification_other?: string | null;
+  review_status?: CoachReviewStatus;
   created_at: string;
 }
 

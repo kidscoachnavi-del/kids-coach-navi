@@ -30,6 +30,7 @@ interface KcnSummary {
   parentCount: number;
   coachCount: number;
   pendingReviewCount: number;
+  awaitingPhotosCount?: number;
   demandCount: number;
 }
 
@@ -50,12 +51,12 @@ interface KcnCoach {
   display_name: string;
   title: string;
   bio: string;
-  avatar_url: string;
-  compliance_selfie_path: string;
-  selfie_captured_at: string;
+  avatar_url: string | null;
+  compliance_selfie_path: string | null;
+  selfie_captured_at: string | null;
   sport_categories: string[];
   target_areas: string[];
-  review_status: 'pending_review' | 'approved' | 'rejected';
+  review_status: 'awaiting_photos' | 'pending_review' | 'approved' | 'rejected';
   stripe_account_id: string | null;
   stripe_payouts_enabled: boolean;
   application_number?: string | null;
@@ -99,10 +100,30 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
 };
 
 const REVIEW_BADGE: Record<string, { label: string; className: string }> = {
+  awaiting_photos: { label: '写真待ち', className: 'bg-sky-50 text-sky-700 border-sky-200' },
   pending_review: { label: '目視審査待ち', className: 'bg-amber-50 text-amber-700 border-amber-200' },
   approved: { label: '承認済（公開中）', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   rejected: { label: '却下', className: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
+
+const REVIEW_SORT_ORDER: Record<KcnCoach['review_status'], number> = {
+  pending_review: 0,
+  awaiting_photos: 1,
+  approved: 2,
+  rejected: 3,
+};
+
+function hasBothReviewPhotos(coach: KcnCoach): boolean {
+  return Boolean(coach.avatar_url?.trim()) && Boolean(coach.compliance_selfie_path?.trim());
+}
+
+function canApproveCoach(coach: KcnCoach): boolean {
+  return (
+    coach.review_status !== 'approved' &&
+    coach.review_status !== 'awaiting_photos' &&
+    hasBothReviewPhotos(coach)
+  );
+}
 
 export default function KcnAdminDashboardClient() {
   const [activeTab, setActiveTab] = useState<TabKey>('parents');
@@ -179,6 +200,7 @@ export default function KcnAdminDashboardClient() {
   }, []);
 
   const openConfirmModal = (coach: KcnCoach, action: 'approve' | 'reject') => {
+    if (action === 'approve' && !canApproveCoach(coach)) return;
     setPhotoCompareChecked(false);
     setRejectReason('');
     setConfirmAction({ coach, action });
@@ -226,7 +248,12 @@ export default function KcnAdminDashboardClient() {
 
   const handleConfirmReviewAction = async () => {
     if (!confirmAction) return;
-    if (confirmAction.action === 'approve' && !photoCompareChecked) return;
+    if (
+      confirmAction.action === 'approve' &&
+      (!photoCompareChecked || !canApproveCoach(confirmAction.coach))
+    ) {
+      return;
+    }
     const targetCoachId = confirmAction.coach.id;
     const ok = await handleReviewAction(
       targetCoachId,
@@ -268,11 +295,15 @@ export default function KcnAdminDashboardClient() {
 
   const sortedCoaches = useMemo(() => {
     return [...coaches].sort((a, b) => {
-      if (a.review_status === 'pending_review' && b.review_status !== 'pending_review') return -1;
-      if (a.review_status !== 'pending_review' && b.review_status === 'pending_review') return 1;
-      return 0;
+      const orderA = REVIEW_SORT_ORDER[a.review_status] ?? 99;
+      const orderB = REVIEW_SORT_ORDER[b.review_status] ?? 99;
+      return orderA - orderB;
     });
   }, [coaches]);
+
+  const awaitingPhotosCount =
+    summary.awaitingPhotosCount ??
+    coaches.filter((c) => c.review_status === 'awaiting_photos').length;
 
   return (
     <div className="space-y-6 pb-12 px-4 md:px-0">
@@ -349,7 +380,9 @@ export default function KcnAdminDashboardClient() {
           <p className="text-2xl font-black text-slate-900">
             {summary.pendingReviewCount} 名
           </p>
-          <p className="text-[11px] text-slate-400">全登録コーチ：{summary.coachCount} 名</p>
+          <p className="text-[11px] text-slate-400">
+            写真待ち：{awaitingPhotosCount} 名 ／ 全コーチ：{summary.coachCount} 名
+          </p>
         </div>
 
         <div className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-1">
@@ -370,7 +403,10 @@ export default function KcnAdminDashboardClient() {
             { key: 'bookings' as TabKey, label: `予約・決済 (${bookings.length})`, icon: CalendarCheck2 },
             {
               key: 'coaches' as TabKey,
-              label: `コーチ審査 (${summary.pendingReviewCount}件待ち)`,
+              label:
+                awaitingPhotosCount > 0
+                  ? `コーチ審査 (${summary.pendingReviewCount}件待ち・写真待ち${awaitingPhotosCount}件)`
+                  : `コーチ審査 (${summary.pendingReviewCount}件待ち)`,
               icon: ShieldCheck,
             },
             { key: 'demands' as TabKey, label: `需要リクエスト (${demands.length})`, icon: Sparkles },
@@ -638,6 +674,11 @@ export default function KcnAdminDashboardClient() {
                         Stripe Connect：{c.stripe_account_id || '未連携'}（入金有効：
                         {c.stripe_payouts_enabled ? '有効' : '確認中'}）
                       </div>
+                      {(c.review_status === 'awaiting_photos' || !hasBothReviewPhotos(c)) && (
+                        <div className="text-[11px] font-bold text-sky-700">
+                          ※ 顔写真・カメラ撮影の2点が揃うまで承認できません（写真提出待ち）
+                        </div>
+                      )}
                     </div>
                   </div>
 
@@ -652,9 +693,14 @@ export default function KcnAdminDashboardClient() {
                     </button>
                     <button
                       type="button"
-                      disabled={isBusy || c.review_status === 'approved'}
+                      disabled={isBusy || !canApproveCoach(c)}
+                      title={
+                        !hasBothReviewPhotos(c) || c.review_status === 'awaiting_photos'
+                          ? '顔写真とカメラ撮影が揃うまで承認できません'
+                          : undefined
+                      }
                       onClick={() => openConfirmModal(c, 'approve')}
-                      className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                      className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>承認（公開する）</span>
@@ -847,14 +893,19 @@ export default function KcnAdminDashboardClient() {
                 閉じる
               </button>
               <div className="flex flex-wrap items-center gap-2">
+                {!hasBothReviewPhotos(previewCoach) && (
+                  <span className="text-[11px] font-bold text-sky-700 mr-1">
+                    写真2点が揃うまで承認不可
+                  </span>
+                )}
                 <button
                   type="button"
                   disabled={
                     updatingCoachId === previewCoach.id ||
-                    previewCoach.review_status === 'approved'
+                    !canApproveCoach(previewCoach)
                   }
                   onClick={() => openConfirmModal(previewCoach, 'approve')}
-                  className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
                   <span>承認（公開する）</span>
