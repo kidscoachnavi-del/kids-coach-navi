@@ -1,6 +1,5 @@
 import { NextResponse } from 'next/server'
 import { createClient } from '@/lib/supabase/server'
-import { linkStudentData } from '@/actions/member/auth'
 
 export async function GET(request: Request) {
     const { searchParams, origin } = new URL(request.url)
@@ -12,13 +11,6 @@ export async function GET(request: Request) {
         const { error } = await supabase.auth.exchangeCodeForSession(code)
 
         if (!error) {
-            // Attempt to link student data immediately after login (Best effort)
-            try {
-                await linkStudentData();
-            } catch (err) {
-                console.error('Linking error (ignored):', err);
-            }
-
             return NextResponse.redirect(`${origin}${next}`)
         } else {
             console.error('Auth callback code exchange error:', error);
