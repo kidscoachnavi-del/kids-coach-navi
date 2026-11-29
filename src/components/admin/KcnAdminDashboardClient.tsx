@@ -111,6 +111,7 @@ export default function KcnAdminDashboardClient() {
     action: 'approve' | 'reject';
   } | null>(null);
   const [photoCompareChecked, setPhotoCompareChecked] = useState(false);
+  const [rejectReason, setRejectReason] = useState('');
 
   useEffect(() => {
     if (!previewCoach && !confirmAction) return;
@@ -120,6 +121,7 @@ export default function KcnAdminDashboardClient() {
         if (updatingCoachId !== confirmAction.coach.id) {
           setConfirmAction(null);
           setPhotoCompareChecked(false);
+          setRejectReason('');
         }
         return;
       }
@@ -173,6 +175,7 @@ export default function KcnAdminDashboardClient() {
 
   const openConfirmModal = (coach: KcnCoach, action: 'approve' | 'reject') => {
     setPhotoCompareChecked(false);
+    setRejectReason('');
     setConfirmAction({ coach, action });
   };
 
@@ -180,19 +183,26 @@ export default function KcnAdminDashboardClient() {
     if (confirmAction && updatingCoachId === confirmAction.coach.id) return;
     setConfirmAction(null);
     setPhotoCompareChecked(false);
+    setRejectReason('');
   };
 
   const handleReviewAction = async (
     coachId: string,
-    action: 'approve' | 'reject'
+    action: 'approve' | 'reject',
+    reason?: string
   ): Promise<boolean> => {
     setUpdatingCoachId(coachId);
     setErrorMsg(null);
     try {
+      const trimmedReason = reason?.trim() || '';
       const res = await fetch('/api/admin/kcn', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ coachId, action }),
+        body: JSON.stringify({
+          coachId,
+          action,
+          ...(action === 'reject' && trimmedReason ? { reason: trimmedReason } : {}),
+        }),
       });
       if (!res.ok) {
         const data = await res.json().catch(() => ({}));
@@ -212,11 +222,17 @@ export default function KcnAdminDashboardClient() {
   const handleConfirmReviewAction = async () => {
     if (!confirmAction) return;
     if (confirmAction.action === 'approve' && !photoCompareChecked) return;
-    const ok = await handleReviewAction(confirmAction.coach.id, confirmAction.action);
+    const targetCoachId = confirmAction.coach.id;
+    const ok = await handleReviewAction(
+      targetCoachId,
+      confirmAction.action,
+      confirmAction.action === 'reject' ? rejectReason : undefined
+    );
     if (ok) {
       setConfirmAction(null);
       setPhotoCompareChecked(false);
-      if (previewCoach?.id === confirmAction.coach.id) {
+      setRejectReason('');
+      if (previewCoach?.id === targetCoachId) {
         setPreviewCoach(null);
       }
     }
@@ -828,7 +844,7 @@ export default function KcnAdminDashboardClient() {
               {confirmAction.action === 'approve' ? (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    承認を確定すると、このコーチのプロフィールが公開サイトに掲載されます。誤公開を防ぐため、公開顔写真と本人確認撮影写真の比較が完了していることを確認してください。
+                    承認を確定すると、このコーチのプロフィールが公開サイトに掲載され、申請者のメールアドレス宛に承認通知メールが送信されます。誤公開を防ぐため、公開顔写真と本人確認撮影写真の比較が完了していることを確認してください。
                   </p>
                   {!previewCoach && (
                     <button
@@ -857,9 +873,28 @@ export default function KcnAdminDashboardClient() {
                   </label>
                 </div>
               ) : (
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  却下を確定すると、このコーチの審査ステータスは「却下（非公開）」に更新されます。よろしいですか？
-                </p>
+                <div className="space-y-3">
+                  <p className="text-xs text-slate-600 leading-relaxed">
+                    却下を確定すると、このコーチの審査ステータスは「却下（非公開）」に更新され、申請者のメールアドレス宛に審査結果のお知らせメールが送信されます。
+                  </p>
+                  <div className="space-y-1.5">
+                    <label
+                      htmlFor="kcn-reject-reason"
+                      className="block text-xs font-bold text-slate-700"
+                    >
+                      理由（任意）
+                    </label>
+                    <textarea
+                      id="kcn-reject-reason"
+                      rows={3}
+                      value={rejectReason}
+                      onChange={(e) => setRejectReason(e.target.value)}
+                      disabled={updatingCoachId === confirmAction.coach.id}
+                      placeholder="入力した場合、却下メール本文に「理由：...」として記載されます（未入力の場合は理由欄を表示しません）。"
+                      className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 leading-relaxed focus:outline-none focus:border-rose-400 focus:bg-white disabled:opacity-60"
+                    />
+                  </div>
+                </div>
               )}
             </div>
 

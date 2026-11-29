@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { sendKcnMail, KCN_CONTACT_EMAIL } from '@/lib/kcn-email';
 
 async function assertAdmin() {
   const supabase = await createClient();
@@ -149,6 +150,7 @@ export async function PATCH(req: NextRequest) {
     const body = await req.json();
     const coachId = typeof body?.coachId === 'string' ? body.coachId : '';
     const action = body?.action;
+    const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
 
     if (!coachId || (action !== 'approve' && action !== 'reject')) {
       return NextResponse.json(
@@ -160,14 +162,16 @@ export async function PATCH(req: NextRequest) {
     const nextStatus = action === 'approve' ? 'approved' : 'rejected';
     const admin = createAdminClient();
 
-    const { error } = await admin
+    const { data: updatedCoach, error } = await admin
       .from('kcn_coach_profiles')
       .update({
         review_status: nextStatus,
         reviewed_by: auth.userId,
         reviewed_at: new Date().toISOString(),
       })
-      .eq('id', coachId);
+      .eq('id', coachId)
+      .select('*')
+      .maybeSingle();
 
     if (error) {
       console.error('admin kcn PATCH error:', error);
@@ -177,7 +181,106 @@ export async function PATCH(req: NextRequest) {
       );
     }
 
-    return NextResponse.json({ ok: true, coachId, review_status: nextStatus });
+    // 承認・却下メール送信（送信に失敗しても審査ステータス更新自体は成功として扱う）
+    let emailSent = false;
+    try {
+      const { data: coachUser } = await admin
+        .from('kcn_users')
+        .select('email, name')
+        .eq('id', coachId)
+        .maybeSingle();
+
+      let recipientEmail = coachUser?.email?.trim() || '';
+      if (!recipientEmail) {
+        const { data: authData } = await admin.auth.admin
+          .getUserById(coachId)
+          .catch(() => ({ data: null }));
+        recipientEmail = authData?.user?.email?.trim() || '';
+      }
+
+      const storedAppNumber =
+        updatedCoach &&
+        typeof (updatedCoach as Record<string, unknown>).application_number === 'string'
+          ? ((updatedCoach as Record<string, unknown>).application_number as string).trim()
+          : '';
+      const applicationNumber =
+        storedAppNumber || `KCN-C-${coachId.slice(0, 8).toUpperCase()}`;
+      const displayName = updatedCoach?.display_name || coachUser?.name || 'コーチ';
+
+      if (!recipientEmail) {
+        console.warn(
+          '[KCN Admin Review] 申請者のメールアドレスが取得できないため通知メールをスキップしました:',
+          { coachId, action, applicationNumber }
+        );
+      } else if (action === 'approve') {
+        emailSent = await sendKcnMail({
+          to: recipientEmail,
+          replyTo: KCN_CONTACT_EMAIL,
+          subject: `【キッズコーチナビ】審査が承認されました（申請番号: ${applicationNumber}）`,
+          text: [
+            `${displayName} 様`,
+            ``,
+            `キッズコーチナビ認定コーチの登録審査が承認されました。`,
+            `ご申請いただき誠にありがとうございます。`,
+            ``,
+            `━━━━━━━━━━━━━━━━━━━━━━`,
+            `申請番号：${applicationNumber}`,
+            `審査結果：承認`,
+            `━━━━━━━━━━━━━━━━━━━━━━`,
+            ``,
+            `■ 次にやること`,
+            `コーチダッシュボードへログインのうえ、以下の設定をお願いいたします。`,
+            `1. 振込先口座（Stripe Connect）の連携`,
+            `2. レッスン枠の公開`,
+            ``,
+            `▼ コーチダッシュボード`,
+            `https://kids-coach-navi.com/coach/dashboard`,
+            ``,
+            `ご不明点がございましたら、info.swimpartners@gmail.com までご連絡ください。`,
+            ``,
+            `--`,
+            `キッズコーチナビ（運営：SWIM PARTNERS）`,
+            `https://kids-coach-navi.com`,
+          ].join('\n'),
+        });
+      } else {
+        emailSent = await sendKcnMail({
+          to: recipientEmail,
+          replyTo: KCN_CONTACT_EMAIL,
+          subject: `【キッズコーチナビ】審査結果のお知らせ（申請番号: ${applicationNumber}）`,
+          text: [
+            `${displayName} 様`,
+            ``,
+            `キッズコーチナビ認定コーチの登録審査にご申請いただき、誠にありがとうございます。`,
+            `厳正に審査を行いました結果、誠に恐縮ながら今回は承認を見送らせていただくこととなりました。`,
+            ``,
+            `━━━━━━━━━━━━━━━━━━━━━━`,
+            `申請番号：${applicationNumber}`,
+            ...(reason ? [`理由：${reason}`] : []),
+            `━━━━━━━━━━━━━━━━━━━━━━`,
+            ``,
+            `ご不明点や再申請に関するご相談がございましたら、info.swimpartners@gmail.com までご連絡ください。`,
+            ``,
+            `--`,
+            `キッズコーチナビ（運営：SWIM PARTNERS）`,
+            `https://kids-coach-navi.com`,
+          ].join('\n'),
+        });
+      }
+    } catch (mailErr) {
+      console.error('[KCN Admin Review] 審査結果メール送信処理エラー:', {
+        coachId,
+        action,
+        error: mailErr,
+      });
+    }
+
+    return NextResponse.json({
+      ok: true,
+      coachId,
+      review_status: nextStatus,
+      emailSent,
+    });
   } catch (err) {
     console.error('admin kcn PATCH error:', err);
     return NextResponse.json(
