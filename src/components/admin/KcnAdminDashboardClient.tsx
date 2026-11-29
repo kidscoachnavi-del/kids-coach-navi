@@ -57,6 +57,7 @@ interface KcnCoach {
   review_status: 'pending_review' | 'approved' | 'rejected';
   stripe_account_id: string | null;
   stripe_payouts_enabled: boolean;
+  application_number?: string | null;
   created_at: string;
 }
 
@@ -599,6 +600,11 @@ export default function KcnAdminDashboardClient() {
                         >
                           {badge.label}
                         </span>
+                        {c.application_number && (
+                          <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-700">
+                            申請番号：{c.application_number}
+                          </span>
+                        )}
                         <span className="text-sm font-black text-slate-900">
                           {c.display_name}
                         </span>
@@ -701,6 +707,7 @@ export default function KcnAdminDashboardClient() {
               <div>
                 <p className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
                   IDENTITY REVIEW
+                  {previewCoach.application_number ? ` · ${previewCoach.application_number}` : ''}
                 </p>
                 <h3 className="text-sm sm:text-base font-bold">
                   {previewCoach.display_name} コーチの本人確認写真比較

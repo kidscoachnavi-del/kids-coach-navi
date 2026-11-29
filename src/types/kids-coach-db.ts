@@ -21,6 +21,7 @@ export interface CoachProfile {
   stripe_payouts_enabled: boolean;
   avg_rating: number;
   total_completed_lessons: number;
+  application_number?: string | null;
   created_at: string;
 }
 

@@ -1,9 +1,81 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  extractMonthlySeq,
+  formatLegacyCoachApplicationNumber,
+  formatSequentialCoachApplicationNumber,
+  getCurrentYearMonthJst,
+} from '@/lib/kcn-application-number';
 
 const CONTACT_RECIPIENT =
   process.env.CONTACT_TO_EMAIL || 'info.swimpartners@gmail.com';
+
+function isMissingApplicationNumberColumnError(err: {
+  code?: string | null;
+  message?: string | null;
+} | null): boolean {
+  if (!err) return false;
+  const code = err.code || '';
+  const message = err.message || '';
+  return (
+    (code === '42703' || code === 'PGRST204') &&
+    message.includes('application_number')
+  );
+}
+
+/**
+ * 月次連番の申請番号（KCN-C-YYYYMM-XXXX）を採番する。
+ * 1. DB側の原子的RPC（next_kcn_coach_application_number）を最優先で使用
+ * 2. RPC未適用だがカラムのみ存在する場合は同月最大値+1で採番
+ * 3. マイグレーション未適用時は null を返し、呼び出し側で旧形式フォールバック
+ */
+async function issueCoachApplicationNumber(
+  supabase: ReturnType<typeof createAdminClient>,
+  yearMonth: string
+): Promise<{ applicationNumber: string | null; usedRpc: boolean }> {
+  const { data: rpcNumber, error: rpcErr } = await supabase.rpc(
+    'next_kcn_coach_application_number',
+    { p_year_month: yearMonth }
+  );
+
+  if (!rpcErr && typeof rpcNumber === 'string' && rpcNumber.trim()) {
+    return { applicationNumber: rpcNumber.trim(), usedRpc: true };
+  }
+
+  console.warn(
+    '[KCN Coach Register] next_kcn_coach_application_number RPC 利用不可のためフォールバック採番を試行します:',
+    rpcErr?.message
+  );
+
+  const { data: existingRows, error: selectErr } = await supabase
+    .from('kcn_coach_profiles')
+    .select('application_number')
+    .like('application_number', `KCN-C-${yearMonth}-%`);
+
+  if (selectErr) {
+    if (isMissingApplicationNumberColumnError(selectErr)) {
+      console.warn(
+        '[KCN Coach Register] application_number カラム未適用（マイグレーション待ち）のため旧形式申請番号へフォールバックします。'
+      );
+      return { applicationNumber: null, usedRpc: false };
+    }
+    console.warn(
+      '[KCN Coach Register] 既存申請番号の参照に失敗しました:',
+      selectErr.message
+    );
+    return { applicationNumber: null, usedRpc: false };
+  }
+
+  const maxSeq = (existingRows || []).reduce(
+    (max, row) => Math.max(max, extractMonthlySeq(row.application_number, yearMonth)),
+    0
+  );
+  return {
+    applicationNumber: formatSequentialCoachApplicationNumber(yearMonth, maxSeq + 1),
+    usedRpc: false,
+  };
+}
 
 /**
  * 認定コーチ新規登録・審査申請 API (POST /api/kcn/coach/register)
@@ -118,29 +190,79 @@ export async function POST(req: NextRequest) {
       existingUser = insertedUser;
     }
 
-    // 2. kcn_coach_profiles へ審査待ち（pending_review）で保存
+    // 2. 申請ごとに一意な月次連番の申請番号（KCN-C-YYYYMM-XXXX）を発行し、kcn_coach_profiles へ保存
     const parsedSelfieDate = new Date(selfieTimestamp);
     const selfieCapturedAtIso = Number.isNaN(parsedSelfieDate.getTime())
       ? new Date().toISOString()
       : parsedSelfieDate.toISOString();
 
-    const { error: profileErr } = await supabase
-      .from('kcn_coach_profiles')
-      .upsert(
-        {
-          id: existingUser.id,
-          display_name: displayName,
-          title,
-          bio,
-          avatar_url: avatarUrl,
-          compliance_selfie_path: liveSelfieUrl,
-          selfie_captured_at: selfieCapturedAtIso,
-          sport_categories: sportCategories,
-          target_areas: targetAreas,
-          review_status: 'pending_review',
-        },
-        { onConflict: 'id' }
-      );
+    const baseProfilePayload = {
+      id: existingUser.id,
+      display_name: displayName,
+      title,
+      bio,
+      avatar_url: avatarUrl,
+      compliance_selfie_path: liveSelfieUrl,
+      selfie_captured_at: selfieCapturedAtIso,
+      sport_categories: sportCategories,
+      target_areas: targetAreas,
+      review_status: 'pending_review' as const,
+    };
+
+    const yearMonth = getCurrentYearMonthJst();
+    let applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
+    let profileErr: { code?: string; message?: string } | null = null;
+
+    const maxAttempts = 3;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      const issued = await issueCoachApplicationNumber(supabase, yearMonth);
+
+      if (!issued.applicationNumber) {
+        // DBマイグレーション未適用時フォールバック（既存動作を維持）
+        const { error } = await supabase
+          .from('kcn_coach_profiles')
+          .upsert(baseProfilePayload, { onConflict: 'id' });
+        profileErr = error;
+        applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
+        break;
+      }
+
+      const { error } = await supabase
+        .from('kcn_coach_profiles')
+        .upsert(
+          {
+            ...baseProfilePayload,
+            application_number: issued.applicationNumber,
+          },
+          { onConflict: 'id' }
+        );
+
+      if (!error) {
+        applicationNumber = issued.applicationNumber;
+        profileErr = null;
+        break;
+      }
+
+      if (isMissingApplicationNumberColumnError(error)) {
+        console.warn(
+          '[KCN Coach Register] application_number カラム未適用のため旧形式で保存します。'
+        );
+        const { error: fallbackErr } = await supabase
+          .from('kcn_coach_profiles')
+          .upsert(baseProfilePayload, { onConflict: 'id' });
+        profileErr = fallbackErr;
+        applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
+        break;
+      }
+
+      // フォールバック採番時のユニーク制約衝突（23505）はリトライ
+      if (error.code === '23505' && !issued.usedRpc && attempt < maxAttempts) {
+        continue;
+      }
+
+      profileErr = error;
+      break;
+    }
 
     if (profileErr) {
       console.error('kcn_coach_profiles upsert error:', profileErr);
@@ -150,7 +272,6 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const applicationNumber = `KCN-C-${existingUser.id.slice(0, 8).toUpperCase()}`;
     const origin =
       process.env.NEXT_PUBLIC_APP_URL ||
       req.nextUrl.origin ||
