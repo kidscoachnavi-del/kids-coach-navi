@@ -53,7 +53,7 @@ export default function NotFound() {
               <p className="text-xs font-bold text-[#5E5B54] text-center">
                 種目から出張マンツーマン指導を探す
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 {SPORT_CATEGORIES.map((category) => (
                   <Link
                     key={category.slug}

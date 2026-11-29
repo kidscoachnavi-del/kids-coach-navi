@@ -30,7 +30,6 @@ export default function HeroSection({
     { value: '水泳', label: '水泳（水慣れ・息継ぎ・25m完泳）' },
     { value: 'かけっこ・陸上', label: 'かけっこ・陸上（フォーム・運動会）' },
     { value: '学校体育・逆上がり', label: '学校体育克服（逆上がり・跳び箱・縄跳び）' },
-    { value: 'その他・ニッチ競技', label: '専門・ニッチ競技（体操・球技基礎）' },
   ];
 
   const areas = [

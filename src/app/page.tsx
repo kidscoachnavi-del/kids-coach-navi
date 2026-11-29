@@ -11,14 +11,14 @@ const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com
 export const metadata: Metadata = {
   title: 'キッズコーチナビ by SWIM PARTNERS ｜ 子どもの本当の「できた！」に出会う',
   description:
-    '子どもには、運動の楽しさに出会って、自信に満ちた笑顔になって欲しい。入会金0円の都度払いで受けられる出張個別スポーツ指導マッチングサービス（世田谷区・目黒区・港区・渋谷区・品川区対応）。',
+    '子どもには、運動の楽しさに出会って、自信に満ちた笑顔になって欲しい。入会金0円の都度払いで受けられる出張個別スポーツ指導マッチングサービス（世田谷区・目黒区・港区・渋谷区・品川区・新宿区対応）。',
   keywords: [
     'キッズコーチナビ',
     '子ども スポーツ 個人レッスン',
     'かけっこ 教室 出張',
     '水泳 マンツーマン 子ども',
     '逆上がり 個人指導',
-    '世田谷区 目黒区 港区 渋谷区 品川区',
+    '世田谷区 目黒区 港区 渋谷区 品川区 新宿区',
   ],
   alternates: {
     canonical: `${SITE_URL}/`,
@@ -53,7 +53,7 @@ export default async function HomePage() {
         '@type': 'Organization',
         name: 'SWIM PARTNERS',
       },
-      areaServed: ['東京都世田谷区', '東京都目黒区', '東京都港区', '東京都渋谷区', '東京都品川区'],
+      areaServed: ['東京都世田谷区', '東京都目黒区', '東京都港区', '東京都渋谷区', '東京都品川区', '東京都新宿区'],
     },
     {
       '@context': 'https://schema.org',
@@ -70,6 +70,7 @@ export default async function HomePage() {
         { '@type': 'City', name: '港区' },
         { '@type': 'City', name: '渋谷区' },
         { '@type': 'City', name: '品川区' },
+        { '@type': 'City', name: '新宿区' },
       ],
       offers: {
         '@type': 'AggregateOffer',

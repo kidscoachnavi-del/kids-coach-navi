@@ -19,7 +19,7 @@ import {
 } from 'lucide-react';
 
 const MAX_SPORTS = 3;
-const CORE_AREA_SLUGS = ['setagaya', 'meguro', 'minato', 'shibuya', 'shinagawa'];
+const CORE_AREA_SLUGS = ['setagaya', 'meguro', 'minato', 'shibuya', 'shinagawa', 'shinjuku'];
 
 /**
  * キッズコーチナビ用のコーチ新規登録・オンボーディング画面
@@ -478,7 +478,7 @@ export default function CoachOnboardingDemo() {
                     </span>
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {SPORT_CATEGORIES.filter((s) => s.slug !== 'niche-sports').map((sport) => {
+                    {SPORT_CATEGORIES.map((sport) => {
                       const active = selectedSports.includes(sport.name);
                       const disabled = !active && selectedSports.length >= MAX_SPORTS;
                       return (
@@ -509,7 +509,7 @@ export default function CoachOnboardingDemo() {
                   </div>
                 </div>
 
-                {/* 対応エリア（初期5区のみ表示） */}
+                {/* 対応エリア（初期6区のみ表示） */}
                 <div>
                   <span className="block font-bold text-[#2C2B29] mb-1.5">
                     対応エリア（複数選択可）
