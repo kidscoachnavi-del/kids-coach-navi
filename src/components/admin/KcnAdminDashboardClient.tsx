@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
+import { formatCoachQualifications } from '@/lib/kcn-coach-qualifications';
 import {
   Users,
   CalendarCheck2,
@@ -58,6 +59,9 @@ interface KcnCoach {
   stripe_account_id: string | null;
   stripe_payouts_enabled: boolean;
   application_number?: string | null;
+  coaching_experience_years?: string | null;
+  qualifications?: string[] | null;
+  qualification_other?: string | null;
   created_at: string;
 }
 
@@ -614,6 +618,22 @@ export default function KcnAdminDashboardClient() {
                         種目：{(c.sport_categories || []).join('・') || '未設定'} ／ エリア：
                         {(c.target_areas || []).join('・') || '未設定'}
                       </div>
+                      {(() => {
+                        const quals = formatCoachQualifications(
+                          c.qualifications,
+                          c.qualification_other
+                        );
+                        if (!c.coaching_experience_years && quals.length === 0) return null;
+                        return (
+                          <div className="text-[11px] text-slate-600">
+                            {c.coaching_experience_years && (
+                              <span>指導経験：{c.coaching_experience_years}</span>
+                            )}
+                            {c.coaching_experience_years && quals.length > 0 && ' ／ '}
+                            {quals.length > 0 && <span>保有資格：{quals.join('・')}</span>}
+                          </div>
+                        );
+                      })()}
                       <div className="text-[11px] text-slate-500">
                         Stripe Connect：{c.stripe_account_id || '未連携'}（入金有効：
                         {c.stripe_payouts_enabled ? '有効' : '確認中'}）
@@ -723,39 +743,98 @@ export default function KcnAdminDashboardClient() {
               </button>
             </div>
 
-            <div className="p-5 sm:p-6 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-5">
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-slate-700">
-                  1. 公開プロフィール用 顔写真
+            <div className="p-5 sm:p-6 overflow-y-auto space-y-5">
+              {/* 審査詳細：申請プロフィール・指導経験・保有資格 */}
+              <div className="p-4 rounded-2xl bg-slate-50 border border-slate-200 space-y-2.5 text-xs">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <span className="block text-[10px] font-bold text-slate-500">肩書き・競技実績</span>
+                    <span className="font-bold text-slate-900">{previewCoach.title || '未設定'}</span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-slate-500">指導経験年数</span>
+                    <span className="font-bold text-slate-900">
+                      {previewCoach.coaching_experience_years || '未設定'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-slate-500">指導種目 / 対応エリア</span>
+                    <span className="text-slate-700">
+                      {(previewCoach.sport_categories || []).join('・') || '未設定'} ／{' '}
+                      {(previewCoach.target_areas || []).join('・') || '未設定'}
+                    </span>
+                  </div>
+                  <div>
+                    <span className="block text-[10px] font-bold text-slate-500">保有資格</span>
+                    {(() => {
+                      const quals = formatCoachQualifications(
+                        previewCoach.qualifications,
+                        previewCoach.qualification_other
+                      );
+                      if (quals.length === 0) {
+                        return <span className="text-slate-500">なし / 未設定</span>;
+                      }
+                      return (
+                        <div className="flex flex-wrap gap-1.5 mt-1">
+                          {quals.map((qual, idx) => (
+                            <span
+                              key={idx}
+                              className="inline-flex items-center px-2 py-0.5 rounded-full bg-white border border-slate-200 text-[11px] font-bold text-slate-800"
+                            >
+                              {qual}
+                            </span>
+                          ))}
+                        </div>
+                      );
+                    })()}
+                  </div>
                 </div>
-                {previewCoach.avatar_url ? (
-                  <img
-                    src={previewCoach.avatar_url}
-                    alt="公開プロフィール顔写真（拡大）"
-                    className="w-full max-h-[55vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
-                  />
-                ) : (
-                  <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
-                    画像なし
+                {previewCoach.bio && (
+                  <div className="pt-2 border-t border-slate-200/80">
+                    <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
+                      自己紹介・指導方針
+                    </span>
+                    <p className="text-slate-700 whitespace-pre-line leading-relaxed">
+                      {previewCoach.bio}
+                    </p>
                   </div>
                 )}
               </div>
 
-              <div className="space-y-2">
-                <div className="text-xs font-bold text-amber-700">
-                  2. 登録時リアルタイム撮影（本人確認用）
-                </div>
-                {previewCoach.compliance_selfie_path ? (
-                  <img
-                    src={previewCoach.compliance_selfie_path}
-                    alt="登録時カメラ撮影（拡大）"
-                    className="w-full max-h-[55vh] object-contain rounded-2xl border-2 border-amber-300 bg-slate-50"
-                  />
-                ) : (
-                  <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
-                    撮影画像なし
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-700">
+                    1. 公開プロフィール用 顔写真
                   </div>
-                )}
+                  {previewCoach.avatar_url ? (
+                    <img
+                      src={previewCoach.avatar_url}
+                      alt="公開プロフィール顔写真（拡大）"
+                      className="w-full max-h-[50vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
+                    />
+                  ) : (
+                    <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
+                      画像なし
+                    </div>
+                  )}
+                </div>
+
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-amber-700">
+                    2. 登録時リアルタイム撮影（本人確認用）
+                  </div>
+                  {previewCoach.compliance_selfie_path ? (
+                    <img
+                      src={previewCoach.compliance_selfie_path}
+                      alt="登録時カメラ撮影（拡大）"
+                      className="w-full max-h-[50vh] object-contain rounded-2xl border-2 border-amber-300 bg-slate-50"
+                    />
+                  ) : (
+                    <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
+                      撮影画像なし
+                    </div>
+                  )}
+                </div>
               </div>
             </div>
 

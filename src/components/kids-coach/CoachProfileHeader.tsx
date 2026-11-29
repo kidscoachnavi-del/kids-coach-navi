@@ -3,11 +3,14 @@
 import React from 'react';
 import Link from 'next/link';
 import { Coach } from '@/data/kids-coach-mock';
+import { formatCoachQualifications } from '@/lib/kcn-coach-qualifications';
 import {
   MapPin,
   ArrowLeft,
   Check,
   Shield,
+  Award,
+  Briefcase,
 } from 'lucide-react';
 
 interface CoachProfileHeaderProps {
@@ -15,6 +18,12 @@ interface CoachProfileHeaderProps {
 }
 
 export default function CoachProfileHeader({ coach }: CoachProfileHeaderProps) {
+  const experienceYears = coach.coachingExperienceYears?.trim() || null;
+  const formattedQualifications = formatCoachQualifications(
+    coach.qualifications,
+    coach.qualificationOther
+  );
+
   return (
     <div className="bg-white rounded-3xl border border-[#EADBCC] p-6 sm:p-8 shadow-xs">
       {/* 戻るボタン＆認証ステータス */}
@@ -110,6 +119,50 @@ export default function CoachProfileHeader({ coach }: CoachProfileHeaderProps) {
           </div>
         </div>
       </div>
+
+      {/* 指導経験・保有資格（登録値がある場合のみ表示） */}
+      {(experienceYears || formattedQualifications.length > 0) && (
+        <div className="mt-5 pt-5 border-t border-[#EADBCC] grid grid-cols-1 sm:grid-cols-2 gap-3">
+          {experienceYears && (
+            <div className="bg-[#FDFBF7] p-4 rounded-2xl border border-[#EADBCC] flex items-start gap-3">
+              <div className="w-8 h-8 rounded-xl bg-[#3E8E84]/10 text-[#3E8E84] flex items-center justify-center shrink-0">
+                <Briefcase className="w-4 h-4" strokeWidth={1.75} />
+              </div>
+              <div>
+                <div className="text-[11px] font-bold text-[#5E5B54]">指導経験</div>
+                <div className="text-sm font-bold text-[#2C2B29] mt-0.5">
+                  {experienceYears}
+                </div>
+              </div>
+            </div>
+          )}
+
+          {formattedQualifications.length > 0 && (
+            <div
+              className={`bg-[#FDFBF7] p-4 rounded-2xl border border-[#EADBCC] flex items-start gap-3 ${
+                !experienceYears ? 'sm:col-span-2' : ''
+              }`}
+            >
+              <div className="w-8 h-8 rounded-xl bg-[#E3644F]/10 text-[#E3644F] flex items-center justify-center shrink-0">
+                <Award className="w-4 h-4" strokeWidth={1.75} />
+              </div>
+              <div className="min-w-0">
+                <div className="text-[11px] font-bold text-[#5E5B54] mb-1.5">保有資格</div>
+                <div className="flex flex-wrap gap-1.5">
+                  {formattedQualifications.map((qual, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center px-2.5 py-1 rounded-full text-[11px] font-bold bg-white text-[#2C2B29] border border-[#EADBCC]"
+                    >
+                      {qual}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* 自己紹介文 */}
       <div className="mt-6 pt-5 border-t border-[#EADBCC]">

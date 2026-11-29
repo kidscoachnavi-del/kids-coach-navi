@@ -148,6 +148,18 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
         targetAges: primaryService?.targetAges || '4〜12歳（年中〜小学生）',
         message: '',
         isVerified: true,
+        coachingExperienceYears:
+          typeof c.coaching_experience_years === 'string' &&
+          c.coaching_experience_years.trim()
+            ? c.coaching_experience_years.trim()
+            : null,
+        qualifications: Array.isArray(c.qualifications)
+          ? c.qualifications.filter((q: unknown): q is string => typeof q === 'string')
+          : null,
+        qualificationOther:
+          typeof c.qualification_other === 'string' && c.qualification_other.trim()
+            ? c.qualification_other.trim()
+            : null,
         publishedServices,
       };
     });
