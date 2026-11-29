@@ -50,6 +50,8 @@ export default function CoachOnboardingDemo() {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
   const [isSubmitted, setIsSubmitted] = useState(false);
+  const [applicationNumber, setApplicationNumber] = useState<string | null>(null);
+  const [confirmationEmailSent, setConfirmationEmailSent] = useState<boolean>(false);
 
   const coreAreas = AREA_LIST.filter((a) => CORE_AREA_SLUGS.includes(a.slug));
 
@@ -266,6 +268,8 @@ export default function CoachOnboardingDemo() {
         return;
       }
 
+      setApplicationNumber(data.applicationNumber || null);
+      setConfirmationEmailSent(Boolean(data.confirmationEmailSent));
       setIsSubmitting(false);
       setIsSubmitted(true);
     } catch {
@@ -331,11 +335,25 @@ export default function CoachOnboardingDemo() {
                   {displayName} コーチの登録申請を受け付けました
                 </h2>
                 <p className="text-xs sm:text-sm text-[#5E5B54] leading-relaxed">
-                  ご提出いただいた顔写真・カメラ撮影画像を運営にて目視確認いたします。審査承認後にメールでご案内いたしますので、承認後にコーチダッシュボードより振込先口座（Stripe Connect）連携およびレッスン枠の公開を行ってください。
+                  {confirmationEmailSent
+                    ? `ご登録メールアドレス（${coachEmail}）宛てに受付確認メールをお送りしました。`
+                    : `ご提出いただいた顔写真・カメラ撮影画像を運営にて目視確認いたします。`}
+                  審査承認後にメールでご案内いたしますので、承認後にコーチダッシュボードより振込先口座（Stripe Connect）連携およびレッスン枠の公開を行ってください。
                 </p>
               </div>
 
               <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#EADBCC] text-left text-xs space-y-1.5">
+                {applicationNumber && (
+                  <div className="pb-1.5 mb-1.5 border-b border-[#EADBCC]/70 flex flex-wrap items-center justify-between gap-2">
+                    <span className="text-[#5E5B54] font-bold">申請番号（控え）：</span>
+                    <span className="font-en font-extrabold text-sm text-[#E3644F] tracking-wide">
+                      {applicationNumber}
+                    </span>
+                  </div>
+                )}
+                <div>
+                  登録メール：<strong className="text-[#2C2B29] font-en">{coachEmail}</strong>
+                </div>
                 <div>
                   種目：<strong className="text-[#2C2B29]">{selectedSports.join('・') || '未選択'}</strong>
                 </div>

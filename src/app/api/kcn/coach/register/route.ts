@@ -150,7 +150,14 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 3. 運営へ審査申請通知（メール / Google Chat）
+    const applicationNumber = `KCN-C-${existingUser.id.slice(0, 8).toUpperCase()}`;
+    const origin =
+      process.env.NEXT_PUBLIC_APP_URL ||
+      req.nextUrl.origin ||
+      'https://kids-coach-navi.com';
+
+    // 3. 申請者本人への受付確認メール ＋ 運営への審査申請通知（メール / Google Chat）
+    let confirmationEmailSent = false;
     const smtpUser = process.env.SMTP_USER || process.env.GMAIL_USER;
     const smtpPass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD;
     const smtpHost =
@@ -165,14 +172,47 @@ export async function POST(req: NextRequest) {
         secure: smtpPort === 465,
         auth: { user: smtpUser, pass: smtpPass },
       });
-      await transporter
-        .sendMail({
+
+      const [applicantMailResult] = await Promise.allSettled([
+        transporter.sendMail({
+          from: `"キッズコーチナビ運営事務局（SWIM PARTNERS）" <${smtpUser}>`,
+          to: email,
+          replyTo: CONTACT_RECIPIENT,
+          subject: `【キッズコーチナビ】認定コーチ登録申請を受け付けました（申請番号: ${applicationNumber}）`,
+          text: [
+            `${displayName} 様`,
+            ``,
+            `キッズコーチナビへの認定コーチ登録・審査申請をいただき、誠にありがとうございます。`,
+            `以下の内容にて申請を受け付けいたしました。`,
+            ``,
+            `━━━━━━━━━━━━━━━━━━━━━━`,
+            `申請番号：${applicationNumber}`,
+            `お名前：${displayName}`,
+            `肩書き：${title}`,
+            `指導種目：${sportCategories.join(' / ') || '未設定'}`,
+            `対応エリア：${targetAreas.join(' / ') || '未設定'}`,
+            `━━━━━━━━━━━━━━━━━━━━━━`,
+            ``,
+            `■ 今後の流れ`,
+            `1. 運営事務局にて、ご提出いただいた顔写真・カメラ撮影画像の目視審査を行います（通常1〜2営業日以内）。`,
+            `2. 審査承認後、本メールアドレス宛に承認のご連絡をお送りします。`,
+            `3. 承認後にコーチダッシュボードより、振込先口座（Stripe Connect）の連携およびレッスン枠の公開が可能になります。`,
+            ``,
+            `ご不明点がございましたら、お問い合わせフォーム（${origin}/contact）または ${CONTACT_RECIPIENT} までご連絡ください。`,
+            ``,
+            `--`,
+            `キッズコーチナビ（運営：SWIM PARTNERS）`,
+            `${origin}`,
+          ].join('\n'),
+        }),
+        transporter.sendMail({
           from: `"キッズコーチナビ 審査通知" <${smtpUser}>`,
           to: CONTACT_RECIPIENT,
-          subject: `【キッズコーチナビ】新規コーチ登録（目視審査待ち）: ${displayName}`,
+          subject: `【キッズコーチナビ】新規コーチ登録（目視審査待ち）: ${displayName} [${applicationNumber}]`,
           text: [
             `新規コーチの登録・本人確認審査申請が届きました。`,
             ``,
+            `申請番号: ${applicationNumber}`,
             `コーチID: ${existingUser.id}`,
             `お名前: ${displayName}`,
             `メールアドレス: ${email}`,
@@ -180,24 +220,32 @@ export async function POST(req: NextRequest) {
             `指導種目: ${sportCategories.join(' / ') || '未設定'}`,
             `対応エリア: ${targetAreas.join(' / ') || '未設定'}`,
             ``,
-            `Supabase の kcn_coach_profiles で目視確認後、review_status を 'approved' に更新すると公開ページへ掲載されます。`,
+            `審査ページ: ${origin}/admin/kcn`,
           ].join('\n'),
-        })
-        .catch((err) => console.error('coach register mail error:', err));
+        }),
+      ]);
+
+      if (applicantMailResult.status === 'fulfilled') {
+        confirmationEmailSent = true;
+      } else {
+        console.error('coach applicant confirmation mail error:', applicantMailResult.reason);
+      }
+    } else {
+      console.warn(
+        '[KCN Coach Register] SMTP環境変数未設定のため受付確認メール送信をスキップしました:',
+        { applicationNumber, email }
+      );
     }
 
     const gchatWebhookUrl = process.env.GOOGLE_CHAT_WEBHOOK_URL;
     if (gchatWebhookUrl) {
-      const origin =
-        process.env.NEXT_PUBLIC_APP_URL ||
-        req.nextUrl.origin ||
-        'https://kids-coach-navi.com';
       await fetch(gchatWebhookUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: [
             `🏅 *【キッズコーチナビ】新規コーチ審査申請*`,
+            `• 申請番号: ${applicationNumber}`,
             `• お名前: ${displayName}`,
             `• Email: ${email}`,
             `• 種目: ${sportCategories.join(', ') || '未設定'}`,
@@ -211,6 +259,8 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({
       ok: true,
       coachId: existingUser.id,
+      applicationNumber,
+      confirmationEmailSent,
       reviewStatus: 'pending_review',
     });
   } catch (err) {
