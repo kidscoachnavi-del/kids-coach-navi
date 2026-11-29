@@ -44,6 +44,27 @@ function getTomorrowJstYmd(): string {
   }).format(tomorrow);
 }
 
+function formatSlotDateTimeJst(startIso: string, endIso: string): { date: string; timeRange: string } {
+  const s = new Date(startIso);
+  const e = new Date(endIso);
+  if (Number.isNaN(s.getTime()) || Number.isNaN(e.getTime())) {
+    return { date: startIso.slice(0, 10), timeRange: `${startIso.slice(11, 16)} - ${endIso.slice(11, 16)}` };
+  }
+  const date = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(s);
+  const timeFmt = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  return { date, timeRange: `${timeFmt.format(s)} - ${timeFmt.format(e)}` };
+}
+
 const EMPTY_COACH_PROFILE: CoachProfile = {
   id: '',
   display_name: '認定コーチ',
@@ -414,8 +435,8 @@ export default function CoachDashboardClient({
         </div>
       )}
 
-      <main className="flex-1 py-5 sm:py-8 md:py-12">
-        <div className="max-w-5xl mx-auto px-3.5 sm:px-6 space-y-5 sm:space-y-6">
+      <main className="flex-1 py-5 sm:py-8 md:py-10">
+        <div className="max-w-6xl mx-auto px-3.5 sm:px-6 space-y-5 sm:space-y-6">
           {/* ページ最上部タイトル */}
           <div className="px-1 flex flex-wrap items-center justify-between gap-2">
             <div>
@@ -484,9 +505,17 @@ export default function CoachDashboardClient({
           {/* コーチプロフィール見出しボックス */}
           <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-4 sm:p-6 rounded-3xl border border-[#EADBCC] shadow-xs">
             <div className="flex items-start sm:items-center gap-3 sm:gap-4 min-w-0">
-              <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-[#FCE7A2] border border-[#2C2B29]/25 flex items-center justify-center font-heading font-bold text-lg sm:text-2xl text-[#2C2B29] shrink-0">
-                {profile.display_name.charAt(0)}
-              </div>
+              {profile.avatar_url ? (
+                <img
+                  src={profile.avatar_url}
+                  alt={profile.display_name}
+                  className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl object-cover border border-[#2C2B29]/25 shrink-0"
+                />
+              ) : (
+                <div className="w-12 h-12 sm:w-16 sm:h-16 rounded-2xl bg-[#FCE7A2] border border-[#2C2B29]/25 flex items-center justify-center font-heading font-bold text-lg sm:text-2xl text-[#2C2B29] shrink-0">
+                  {profile.display_name.charAt(0)}
+                </div>
+              )}
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
                   <span className="text-[10px] sm:text-[11px] font-bold text-[#3E8E84] bg-[#3E8E84]/10 px-2.5 py-0.5 rounded-full whitespace-nowrap">
@@ -900,9 +929,9 @@ export default function CoachDashboardClient({
             {/* コマ追加フォーム */}
             <form
               onSubmit={handleAddSlot}
-              className="p-4 sm:p-5 rounded-2xl bg-[#FDFBF7] border border-[#EADBCC] grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+              className="p-4 sm:p-5 rounded-2xl bg-[#FDFBF7] border border-[#EADBCC] grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-3 items-end"
             >
-              <div>
+              <div className="lg:col-span-3">
                 <label htmlFor="slot-date" className="block text-[11px] font-bold text-[#2C2B29] mb-1">
                   指導可能日
                 </label>
@@ -916,7 +945,7 @@ export default function CoachDashboardClient({
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-2">
                 <label htmlFor="slot-time" className="block text-[11px] font-bold text-[#2C2B29] mb-1">
                   開始時刻（60分枠）
                 </label>
@@ -930,7 +959,7 @@ export default function CoachDashboardClient({
                 />
               </div>
 
-              <div>
+              <div className="lg:col-span-5">
                 <label htmlFor="slot-service" className="block text-[11px] font-bold text-[#2C2B29] mb-1">
                   適用するレッスン商品
                 </label>
@@ -949,7 +978,7 @@ export default function CoachDashboardClient({
                   >
                     {services.map((s) => (
                       <option key={s.id} value={s.id}>
-                        {s.sport_category}: {s.title.slice(0, 16)}...
+                        {s.sport_category}: {s.title}
                       </option>
                     ))}
                   </select>
@@ -960,39 +989,41 @@ export default function CoachDashboardClient({
                 </div>
               </div>
 
-              <div>
+              <div className="lg:col-span-2">
                 <button
                   type="submit"
-                  className="w-full h-10 rounded-full bg-[#2C2B29] hover:bg-[#E3644F] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  className="w-full h-10 px-4 rounded-full bg-[#2C2B29] hover:bg-[#E3644F] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
                 >
-                  <Plus className="w-4 h-4" strokeWidth={1.75} />
+                  <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
                   <span>空き枠を追加</span>
                 </button>
               </div>
             </form>
 
             {/* 登録済みスロット一覧 */}
-            <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
               {slots.map((slot) => {
-                const datePart = slot.start_time.slice(0, 10);
-                const timePart = `${slot.start_time.slice(11, 16)} - ${slot.end_time.slice(11, 16)}`;
+                const { date: datePart, timeRange: timePart } = formatSlotDateTimeJst(
+                  slot.start_time,
+                  slot.end_time
+                );
 
                 return (
                   <div
                     key={slot.id}
-                    className={`p-3.5 rounded-2xl border flex items-center justify-between ${
+                    className={`p-3.5 rounded-2xl border flex items-center justify-between gap-2 ${
                       slot.is_booked
                         ? 'bg-gray-100 border-[#EADBCC] opacity-60'
                         : 'bg-[#FDFBF7] border-[#EADBCC] hover:border-[#E3644F]'
                     }`}
                   >
-                    <div className="flex items-center gap-2.5">
-                      <Clock className="w-4 h-4 text-[#E3644F]" strokeWidth={1.75} />
-                      <div>
-                        <div className="font-en text-xs font-extrabold text-[#2C2B29]">
+                    <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                      <Clock className="w-4 h-4 text-[#E3644F] shrink-0" strokeWidth={1.75} />
+                      <div className="min-w-0 flex-1">
+                        <div className="font-en text-xs font-extrabold text-[#2C2B29] whitespace-nowrap">
                           {datePart} {timePart}
                         </div>
-                        <span className="text-[10px] text-[#5E5B54] font-bold truncate block max-w-[160px]">
+                        <span className="text-[10px] text-[#5E5B54] font-bold truncate block">
                           {slot.service?.title}
                         </span>
                       </div>
@@ -1000,8 +1031,9 @@ export default function CoachDashboardClient({
 
                     {!slot.is_booked && (
                       <button
+                        type="button"
                         onClick={() => handleDeleteSlot(slot.id)}
-                        className="text-[#5E5B54] hover:text-[#E3644F] p-1.5 rounded-full hover:bg-[#E3644F]/10 transition-colors cursor-pointer"
+                        className="text-[#5E5B54] hover:text-[#E3644F] p-1.5 rounded-full hover:bg-[#E3644F]/10 transition-colors cursor-pointer shrink-0"
                         title="枠を削除"
                       >
                         <Trash2 className="w-4 h-4" strokeWidth={1.75} />
@@ -1017,11 +1049,22 @@ export default function CoachDashboardClient({
         </div>
       </main>
 
-      {/* 新規出品モーダル */}
+      {/* 新規出品・編集モーダル */}
       {showServiceModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C2B29]/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-[#FDFBF7] w-full max-w-lg rounded-3xl shadow-2xl border border-[#EADBCC] overflow-hidden my-8">
-            <div className="p-5 bg-[#2C2B29] text-white flex items-center justify-between">
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            setShowServiceModal(false);
+            setEditingServiceId(null);
+          }}
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-[#2C2B29]/60 backdrop-blur-xs"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-[#FDFBF7] w-full max-w-lg max-h-[calc(100dvh-2rem)] rounded-3xl shadow-2xl border border-[#EADBCC] overflow-hidden flex flex-col"
+          >
+            <div className="p-5 bg-[#2C2B29] text-white flex items-center justify-between shrink-0">
               <h3 className="font-heading font-bold text-base">
                 {editingServiceId ? 'レッスン商品の編集' : 'レッスン商品の新規出品'}
               </h3>
@@ -1036,7 +1079,7 @@ export default function CoachDashboardClient({
               </button>
             </div>
 
-            <form onSubmit={handleCreateService} className="p-6 space-y-4 text-xs">
+            <form onSubmit={handleCreateService} className="p-6 space-y-4 text-xs overflow-y-auto flex-1">
               <div>
                 <label htmlFor="service-title" className="block font-bold text-[#2C2B29] mb-1">
                   レッスンタイトル <span className="text-[#E3644F]">*</span>
