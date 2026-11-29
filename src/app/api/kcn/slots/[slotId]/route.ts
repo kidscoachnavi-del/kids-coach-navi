@@ -48,7 +48,9 @@ export async function GET(
           id,
           display_name,
           title,
-          avatar_url
+          avatar_url,
+          avg_rating,
+          total_completed_lessons
         )
       `
       )
