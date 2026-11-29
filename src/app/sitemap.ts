@@ -1,5 +1,4 @@
 import { MetadataRoute } from 'next';
-import { AREA_SEO_AUDIT_DATA } from '@/lib/area-seo-audit';
 import { SPORT_CATEGORIES, AREA_LIST } from '@/data/kids-coach-mock';
 import { fetchApprovedCoachesWithSlots } from '@/lib/kcn-coaches';
 
@@ -7,7 +6,7 @@ const CORE_AREA_SLUGS = ['setagaya', 'meguro', 'minato', 'shibuya', 'shinagawa']
 
 /**
  * Googleクローラー・AI検索エンジン向け動的サイトマップ (/sitemap.xml)
- * キッズコーチナビの公開ページ群（トップ・種目・種目×初期5区・コーチ詳細）と既存LPを自動通知
+ * キッズコーチナビの公開ページ群（トップ・種目・種目×初期5区・コーチ詳細）を自動通知
  */
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   const baseUrl =
@@ -51,12 +50,6 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: 'monthly',
       priority: 0.4,
     },
-    {
-      url: `${baseUrl}/trial`,
-      lastModified: new Date(),
-      changeFrequency: 'weekly',
-      priority: 0.7,
-    },
   ];
 
   // 2. キッズコーチナビ 種目ページ (/sports/[sport_slug])
@@ -88,19 +81,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     priority: 0.8,
   }));
 
-  // 5. 既存商圏エリアLP (/personal_swim/[area])
-  const legacyAreaRoutes: MetadataRoute.Sitemap = AREA_SEO_AUDIT_DATA.map((area) => ({
-    url: `${baseUrl}/personal_swim/${area.areaKey}`,
-    lastModified: new Date(),
-    changeFrequency: 'weekly',
-    priority: 0.6,
-  }));
-
   return [
     ...staticRoutes,
     ...sportRoutes,
     ...sportAreaRoutes,
     ...coachRoutes,
-    ...legacyAreaRoutes,
   ];
 }
