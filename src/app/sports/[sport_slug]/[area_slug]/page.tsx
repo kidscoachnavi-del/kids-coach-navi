@@ -115,7 +115,7 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
             </span>
           </nav>
 
-          {/* 近隣エリアクイック切替バー（SSoT：東京都内5区のみ） */}
+          {/* 近隣エリアクイック切替バー（SSoT：東京都内6区のみ） */}
           <div className="flex flex-wrap items-center gap-2">
             {AREA_LIST.map((item) => {
               const active = item.slug === area.slug;

@@ -35,16 +35,6 @@ const SPORT_KEYWORDS: Record<string, string[]> = {
     '息継ぎ',
     '完泳',
   ],
-  'niche-sports': [
-    'niche-sports',
-    '専門',
-    'ニッチ',
-    '一輪車',
-    'バク転',
-    'ダブルダッチ',
-    'フェンシング',
-    'ボルダリング',
-  ],
 };
 
 const SWIMMING_EVIDENCE_REGEX =

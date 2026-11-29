@@ -94,20 +94,9 @@ export const SPORT_CATEGORIES: SportCategory[] = [
     recommendedAges: '3歳〜中学生',
     priceFrom: 5000,
   },
-  {
-    slug: 'niche-sports',
-    name: '専門・ニッチスポーツ',
-    badge: '個性を伸ばす',
-    code: '04 / SPECIALTY',
-    shortDesc: '一輪車、体操・バク転、ダブルダッチ、フェンシング、ボルダリング等',
-    longDesc: '近くにスクールがないマイナースポーツや専門競技も、経験豊富な専任コーチが出張指導。お子様の個性と「やってみたい！」を全力で応援します。',
-    subCategories: ['一輪車', '体操・バク転', 'ダブルダッチ', 'フェンシング', 'ボルダリング'],
-    recommendedAges: '5歳〜高校生',
-    priceFrom: 5000,
-  },
 ];
 
-// 対応エリアマスタ（SSoT：初期エリアは東京都内5区のみ・会場は施設名ではなく区・駅エリアで表記）
+// 対応エリアマスタ（SSoT：初期エリアは東京都内6区のみ・会場は施設名ではなく区・駅エリアで表記）
 export interface AreaInfo {
   slug: string;
   name: string;
@@ -121,6 +110,7 @@ export const CORE_AREA_SLUGS = [
   'minato',
   'shibuya',
   'shinagawa',
+  'shinjuku',
 ] as const;
 
 export const AREA_LIST: AreaInfo[] = [
@@ -177,6 +167,17 @@ export const AREA_LIST: AreaInfo[] = [
       '五反田・大崎駅エリア',
       '武蔵小山・戸越銀座駅エリア',
       '天王洲アイル駅エリア',
+    ],
+  },
+  {
+    slug: 'shinjuku',
+    name: '新宿区',
+    prefecture: '東京都',
+    stationAreas: [
+      '新宿・西新宿駅エリア',
+      '高田馬場・早稲田駅エリア',
+      '四ツ谷・市ヶ谷駅エリア',
+      '神楽坂・飯田橋駅エリア',
     ],
   },
 ];
@@ -281,7 +282,7 @@ export const MOCK_COACHES: Coach[] = [
     hourlyRate: 5500,
     durationMinutes: 60,
     sports: ['なわとび・二重跳び'],
-    sportsSlugs: ['school-pe', 'niche-sports'],
+    sportsSlugs: ['school-pe'],
     specialties: ['なわとび・二重跳び', '跳び箱・マット', 'ボール投げ・球技基礎', 'リズムトレーニング'],
     areas: ['世田谷区', '目黒区', '渋谷区'],
     areaSlugs: ['setagaya', 'meguro', 'shibuya'],
@@ -373,10 +374,5 @@ export const SPORT_VISUALS: Record<string, SportVisualAsset> = {
     src: '/images/kids-coach/hero-trio.png',
     alt: '水泳・かけっこ・鉄棒の出張スポーツ指導イラスト',
     shapeClass: 'rounded-full bg-[#88C8D8]/30',
-  },
-  'niche-sports': {
-    src: '/images/kids-coach/hero-trio.png',
-    alt: '多彩なスポーツの個別指導イラスト',
-    shapeClass: 'rounded-full bg-[#FCE7A2]/70',
   },
 };

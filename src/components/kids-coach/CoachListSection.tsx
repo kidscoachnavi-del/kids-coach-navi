@@ -39,7 +39,6 @@ export default function CoachListSection({
     { id: 'かけっこ・陸上', label: 'かけっこ・陸上' },
     { id: '学校体育・逆上がり', label: '学校体育（逆上がり・鉄棒）' },
     { id: '水泳', label: '水泳（水慣れ・25m完泳）' },
-    { id: 'その他・ニッチ競技', label: '専門・ニッチ競技' },
   ];
 
   const areaPills = [

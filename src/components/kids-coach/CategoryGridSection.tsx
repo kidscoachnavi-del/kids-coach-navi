@@ -29,12 +29,6 @@ export default function CategoryGridSection() {
       enLabel: 'PRIVATE AQUATICS',
       enSub: 'Water Adaptation to 4 Strokes',
     },
-    'niche-sports': {
-      image:
-        'https://images.unsplash.com/photo-1522163182402-834f871fd851?auto=format&fit=crop&w=1000&q=85',
-      enLabel: 'SPECIALIZED DISCIPLINES',
-      enSub: 'Acrobatics, Bouldering & Core',
-    },
   };
 
   return (
@@ -63,8 +57,8 @@ export default function CategoryGridSection() {
           </p>
         </div>
 
-        {/* 4カテゴリーグリッド（パララックス画像＋インナーシャドウカード） */}
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+        {/* 3カテゴリーグリッド（パララックス画像＋インナーシャドウカード） */}
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6">
           {SPORT_CATEGORIES.map((cat) => {
             const meta = categoryMeta[cat.slug] || categoryMeta.running;
             return (

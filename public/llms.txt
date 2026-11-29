@@ -14,12 +14,13 @@
 - **学校体育克服** (`/sports/school-pe`): 鉄棒・逆上がり、跳び箱、なわとび・二重跳び
 - **水泳** (`/sports/swimming`): 水慣れ、クロール息継ぎ、25m完泳、4泳法
 
-## 対応エリア（初期重点5区）
+## 対応エリア（初期重点6区）
 - 東京都 世田谷区（`/sports/running/setagaya` ほか）
 - 東京都 目黒区（`/sports/running/meguro` ほか）
 - 東京都 港区（`/sports/running/minato` ほか）
 - 東京都 渋谷区（`/sports/running/shibuya` ほか）
 - 東京都 品川区（`/sports/running/shinagawa` ほか）
+- 東京都 新宿区（`/sports/running/shinjuku` ほか）
 
 ## 主要公開ページ
 - トップページ: `/`

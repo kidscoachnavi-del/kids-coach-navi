@@ -36,7 +36,7 @@ export async function generateMetadata({
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
   const title = `子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ by SWIM PARTNERS`;
-  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内5区（世田谷区・目黒区・港区・渋谷区・品川区）を中心に認定コーチが出張指導。運営：SWIM PARTNERS。`;
+  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に認定コーチが出張指導。運営：SWIM PARTNERS。`;
 
   return {
     title,
@@ -266,17 +266,17 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
           {/* 種目・エリアリクエスト（需要データ収集） */}
           <DemandRequestCard defaultSport={category.name} />
 
-          {/* 地域別ページへのSEO内部リンク（SSoT：初期エリアは東京都内5区のみ） */}
+          {/* 地域別ページへのSEO内部リンク（SSoT：初期エリアは東京都内6区のみ） */}
           <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#EADBCC] shadow-xs">
             <h3 className="font-heading text-base sm:text-lg font-bold text-[#2C2B29] mb-2 flex items-center gap-2">
               <MapPin className="w-4 h-4 text-[#E3644F]" strokeWidth={1.75} />
-              <span>東京都内の{category.name} 対応エリア（初期対象5区）</span>
+              <span>東京都内の{category.name} 対応エリア（初期対象6区）</span>
             </h3>
             <p className="text-xs text-[#5E5B54] mb-6">
-              現在は東京都内5区を中心に展開しています。ご希望の区を選択すると、駅・エリア別の対応状況や認定コーチをご確認いただけます。
+              現在は東京都内6区を中心に展開しています。ご希望の区を選択すると、駅・エリア別の対応状況や認定コーチをご確認いただけます。
             </p>
 
-            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">
               {AREA_LIST.map((area) => (
                 <Link
                   key={area.slug}

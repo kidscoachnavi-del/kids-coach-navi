@@ -658,6 +658,7 @@ export default function HomePageClient({
                       <option>港区</option>
                       <option>渋谷区</option>
                       <option>品川区</option>
+                      <option>新宿区</option>
                     </select>
                   </div>
                 </div>

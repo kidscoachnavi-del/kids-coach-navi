@@ -65,7 +65,7 @@ export default function GallerySection() {
         'https://images.unsplash.com/photo-1513694203232-719a280e022f?auto=format&fit=crop&w=1400&q=85',
       span: 'lg:col-span-7',
       aspect: 'aspect-16/10',
-      href: '/sports/niche-sports',
+      href: '/#coaches',
     },
   ];
 
