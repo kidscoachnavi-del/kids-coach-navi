@@ -19,8 +19,6 @@ export const viewport: Viewport = {
   interactiveWidget: "resizes-content", // ソフトキーボード展開時のレイアウトシフト防止
 };
 
-import AuthProvider from "@/components/providers/AuthProvider";
-
 export default function RootLayout({
   children,
 }: Readonly<{
@@ -48,9 +46,7 @@ gtag('config', ${JSON.stringify(gaMeasurementId)});`}
             </Script>
           </>
         )}
-        <AuthProvider>
-          {children}
-        </AuthProvider>
+        {children}
         <Toaster />
       </body>
     </html>

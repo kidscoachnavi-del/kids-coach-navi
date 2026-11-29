@@ -24,12 +24,12 @@ export default function AuthCodeErrorPage() {
                     </p>
                     <div className="space-y-3">
                         <Button asChild className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black h-14 rounded-2xl text-lg shadow-lg shadow-blue-200 active:scale-[0.98] transition-all">
-                            <Link href="/member/forgot-password">
+                            <Link href="/forgot-password">
                                 パスワード再設定画面へ
                             </Link>
                         </Button>
                         <Button asChild variant="link" className="w-full text-blue-400 hover:text-blue-600 font-bold">
-                            <Link href="/member/login">
+                            <Link href="/login">
                                 <ArrowLeft className="mr-2 h-4 w-4" /> ログイン画面に戻る
                             </Link>
                         </Button>

@@ -53,8 +53,6 @@ export async function updateSession(request: NextRequest) {
     // List of reliable paths that don't need auth check if no cookies present
     const isAuthPage = request.nextUrl.pathname.startsWith('/login') ||
         request.nextUrl.pathname.startsWith('/forgot-password') ||
-        request.nextUrl.pathname.startsWith('/member/login') ||
-        request.nextUrl.pathname.startsWith('/member/activate') ||
         request.nextUrl.pathname.startsWith('/auth/callback')
 
     // If on an auth page and no cookies, we can skip the getUser call
@@ -67,42 +65,16 @@ export async function updateSession(request: NextRequest) {
     }
 
     // skip API webhooks from session checks
-    if (request.nextUrl.pathname.startsWith('/api/webhooks/')) {
+    if (request.nextUrl.pathname.startsWith('/api/kcn/webhooks/')) {
         return supabaseResponse
     }
 
     // Check session first to avoid AuthSessionMissingError logs if possible
     const { data: sessionData } = await supabase.auth.getSession()
     const session = sessionData?.session
-    let user = null
 
     if (session) {
-        const { data: userData } = await supabase.auth.getUser()
-        user = userData?.user
-    }
-
-    // Member routes protection (Supabase Auth Only)
-    const isMemberPage = request.nextUrl.pathname.startsWith('/member') &&
-        !request.nextUrl.pathname.startsWith('/member/login') &&
-        !request.nextUrl.pathname.startsWith('/member/activate') &&
-        !request.nextUrl.pathname.startsWith('/member/forgot-password') &&
-        !request.nextUrl.pathname.startsWith('/member/update-password')
-
-    const isMemberLoginPage = request.nextUrl.pathname.startsWith('/member/login')
-
-    if (isMemberPage) {
-        if (user) {
-            return supabaseResponse
-        }
-        const url = request.nextUrl.clone()
-        url.pathname = '/member/login'
-        return NextResponse.redirect(url)
-    }
-
-    if (isMemberLoginPage && user) {
-        const url = request.nextUrl.clone()
-        url.pathname = '/member/dashboard'
-        return NextResponse.redirect(url)
+        await supabase.auth.getUser()
     }
 
     return supabaseResponse
