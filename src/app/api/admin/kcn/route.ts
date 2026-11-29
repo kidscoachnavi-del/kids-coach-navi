@@ -114,6 +114,9 @@ export async function GET() {
     const pendingReviewCount = enrichedCoaches.filter(
       (c) => c.review_status === 'pending_review'
     ).length;
+    const awaitingPhotosCount = enrichedCoaches.filter(
+      (c) => c.review_status === 'awaiting_photos'
+    ).length;
 
     return NextResponse.json({
       summary: {
@@ -124,6 +127,7 @@ export async function GET() {
         parentCount: parents.length,
         coachCount: enrichedCoaches.length,
         pendingReviewCount,
+        awaitingPhotosCount,
         demandCount: (demands || []).length,
       },
       parents,
@@ -167,6 +171,51 @@ export async function PATCH(req: NextRequest) {
 
     const nextStatus = action === 'approve' ? 'approved' : 'rejected';
     const admin = createAdminClient();
+
+    // 承認時は顔写真＋リアルタイム撮影の2点が揃っていることをサーバー側でも強制チェック
+    if (action === 'approve') {
+      const { data: currentCoach, error: currentErr } = await admin
+        .from('kcn_coach_profiles')
+        .select('id, review_status, avatar_url, compliance_selfie_path')
+        .eq('id', coachId)
+        .maybeSingle();
+
+      if (currentErr) {
+        console.error('admin kcn PATCH precheck error:', currentErr);
+        return NextResponse.json(
+          { error: 'コーチ情報の確認に失敗しました。' },
+          { status: 500 }
+        );
+      }
+
+      if (!currentCoach) {
+        return NextResponse.json(
+          { error: '対象のコーチが見つかりません。' },
+          { status: 404 }
+        );
+      }
+
+      const hasAvatar =
+        typeof currentCoach.avatar_url === 'string' &&
+        currentCoach.avatar_url.trim().length > 0;
+      const hasSelfie =
+        typeof currentCoach.compliance_selfie_path === 'string' &&
+        currentCoach.compliance_selfie_path.trim().length > 0;
+
+      if (
+        currentCoach.review_status === 'awaiting_photos' ||
+        !hasAvatar ||
+        !hasSelfie
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              '顔写真およびリアルタイム顔撮影が揃っていないため承認できません（写真提出待ち）。',
+          },
+          { status: 400 }
+        );
+      }
+    }
 
     const { data: updatedCoach, error } = await admin
       .from('kcn_coach_profiles')

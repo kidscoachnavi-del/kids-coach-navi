@@ -12,6 +12,13 @@ import {
   isValidCoachingExperienceYears,
   normalizeCoachQualificationsInput,
 } from '@/lib/kcn-coach-qualifications';
+import {
+  hashOpaqueToken,
+  isMissingPhotoTokenTableError,
+  issueCoachPhotoToken,
+  isValidOpaqueTokenFormat,
+  safeCompareHexHash,
+} from '@/lib/kcn-photo-token';
 
 const CONTACT_RECIPIENT =
   process.env.CONTACT_TO_EMAIL || 'info.swimpartners@gmail.com';
@@ -120,14 +127,17 @@ export async function POST(req: NextRequest) {
     const email = typeof body?.email === 'string' ? body.email.trim() : '';
     const title = typeof body?.title === 'string' ? body.title.trim() : '';
     const bio = typeof body?.bio === 'string' ? body.bio.trim() : '';
-    const avatarUrl =
+    let avatarUrl =
       typeof body?.avatarUrl === 'string' ? body.avatarUrl.trim() : '';
-    const liveSelfieUrl =
+    let liveSelfieUrl =
       typeof body?.liveSelfieUrl === 'string' ? body.liveSelfieUrl.trim() : '';
-    const selfieTimestamp =
+    let selfieTimestamp =
       typeof body?.selfieTimestamp === 'string' && body.selfieTimestamp
         ? body.selfieTimestamp
-        : new Date().toISOString();
+        : '';
+    const allowIncompletePhotos = Boolean(body?.allowIncompletePhotos);
+    const photoHandoffToken = body?.photoHandoffToken;
+    const photoHandoffSecret = body?.photoHandoffSecret;
     const sportCategories = Array.isArray(body?.selectedSports)
       ? body.selectedSports.filter((s: unknown): s is string => typeof s === 'string').slice(0, 3)
       : [];
@@ -155,14 +165,62 @@ export async function POST(req: NextRequest) {
       qualificationOther
     );
 
-    if (!displayName || !email || !title || !avatarUrl || !liveSelfieUrl) {
+    if (!displayName || !email || !title) {
+      return NextResponse.json(
+        { error: '必須項目（お名前・メール・肩書き）が不足しています。' },
+        { status: 400 }
+      );
+    }
+
+    const supabase = createAdminClient();
+
+    // QRコード連携トークン経由で提出済みの写真がある場合はサーバー側で安全に取得する
+    let consumedHandoffTokenId: string | null = null;
+    if (
+      isValidOpaqueTokenFormat(photoHandoffToken) &&
+      isValidOpaqueTokenFormat(photoHandoffSecret)
+    ) {
+      const tokenHash = hashOpaqueToken(photoHandoffToken);
+      const secretHash = hashOpaqueToken(photoHandoffSecret);
+      const { data: handoffRow } = await supabase
+        .from('kcn_coach_photo_tokens')
+        .select(
+          'id, purpose, session_secret_hash, avatar_url, compliance_selfie_path, selfie_captured_at, submitted_at, consumed_at'
+        )
+        .eq('token_hash', tokenHash)
+        .maybeSingle();
+
+      if (
+        handoffRow &&
+        handoffRow.purpose === 'qr_handoff' &&
+        !handoffRow.consumed_at &&
+        handoffRow.submitted_at &&
+        safeCompareHexHash(handoffRow.session_secret_hash, secretHash)
+      ) {
+        if (!avatarUrl && handoffRow.avatar_url) {
+          avatarUrl = handoffRow.avatar_url;
+        }
+        if (!liveSelfieUrl && handoffRow.compliance_selfie_path) {
+          liveSelfieUrl = handoffRow.compliance_selfie_path;
+        }
+        if (!selfieTimestamp && handoffRow.selfie_captured_at) {
+          selfieTimestamp = handoffRow.selfie_captured_at;
+        }
+        consumedHandoffTokenId = handoffRow.id;
+      }
+    }
+
+    const hasBothPhotos = Boolean(avatarUrl && liveSelfieUrl);
+    if (!hasBothPhotos && !allowIncompletePhotos) {
       return NextResponse.json(
         { error: '必須項目（お名前・メール・肩書き・顔写真・カメラ撮影）が不足しています。' },
         { status: 400 }
       );
     }
 
-    const supabase = createAdminClient();
+    const reviewStatus: 'awaiting_photos' | 'pending_review' = hasBothPhotos
+      ? 'pending_review'
+      : 'awaiting_photos';
 
     // 1. kcn_users の取得または新規作成（既存Authユーザーがいる場合はそのIDを再利用）
     let { data: existingUser } = await supabase
@@ -231,22 +289,24 @@ export async function POST(req: NextRequest) {
     }
 
     // 2. 申請ごとに一意な月次連番の申請番号（KCN-C-YYYYMM-XXXX）を発行し、kcn_coach_profiles へ保存
-    const parsedSelfieDate = new Date(selfieTimestamp);
-    const selfieCapturedAtIso = Number.isNaN(parsedSelfieDate.getTime())
-      ? new Date().toISOString()
-      : parsedSelfieDate.toISOString();
+    const parsedSelfieDate = selfieTimestamp ? new Date(selfieTimestamp) : null;
+    const selfieCapturedAtIso = liveSelfieUrl
+      ? parsedSelfieDate && !Number.isNaN(parsedSelfieDate.getTime())
+        ? parsedSelfieDate.toISOString()
+        : new Date().toISOString()
+      : null;
 
     const coreProfilePayload = {
       id: existingUser.id,
       display_name: displayName,
       title,
       bio,
-      avatar_url: avatarUrl,
-      compliance_selfie_path: liveSelfieUrl,
+      avatar_url: avatarUrl || null,
+      compliance_selfie_path: liveSelfieUrl || null,
       selfie_captured_at: selfieCapturedAtIso,
       sport_categories: sportCategories,
       target_areas: targetAreas,
-      review_status: 'pending_review' as const,
+      review_status: reviewStatus,
     };
 
     const qualificationFields = {
@@ -334,16 +394,72 @@ export async function POST(req: NextRequest) {
 
     if (profileErr) {
       console.error('kcn_coach_profiles upsert error:', profileErr);
+      if (
+        reviewStatus === 'awaiting_photos' &&
+        (profileErr.code === '23514' || profileErr.code === '23502')
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              '写真待ち（分割提出）用のDBマイグレーションが未適用です。マイグレーションSQL適用後にご利用ください。',
+          },
+          { status: 503 }
+        );
+      }
       return NextResponse.json(
         { error: 'コーチプロフィールの保存に失敗しました。' },
         { status: 500 }
       );
     }
 
+    // QR連携トークンを使用済みにマークし、一時保存していた画像データを削除する
+    if (consumedHandoffTokenId) {
+      await supabase
+        .from('kcn_coach_photo_tokens')
+        .update({
+          coach_id: existingUser.id,
+          application_number: applicationNumber,
+          avatar_url: null,
+          compliance_selfie_path: null,
+          consumed_at: new Date().toISOString(),
+        })
+        .eq('id', consumedHandoffTokenId);
+    }
+
     const origin =
       process.env.NEXT_PUBLIC_APP_URL ||
       req.nextUrl.origin ||
       'https://kids-coach-navi.com';
+
+    // 分割提出（写真待ち）の場合：後続の写真提出用ワンタイムリンク（7日間有効）を発行
+    let photoUploadUrl: string | null = null;
+    let photoToken: string | null = null;
+    let photoSessionSecret: string | null = null;
+    let photoTokenExpiresAt: string | null = null;
+
+    if (reviewStatus === 'awaiting_photos') {
+      const issuedToken = await issueCoachPhotoToken(supabase, {
+        purpose: 'application_followup',
+        coachId: existingUser.id,
+        applicationNumber,
+      });
+
+      if (issuedToken.data) {
+        photoToken = issuedToken.data.token;
+        photoSessionSecret = issuedToken.data.sessionSecret;
+        photoTokenExpiresAt = issuedToken.data.expiresAt;
+        photoUploadUrl = `${origin}/coach/onboarding/photo/${issuedToken.data.token}`;
+      } else if (isMissingPhotoTokenTableError(issuedToken.error)) {
+        console.warn(
+          '[KCN Coach Register] kcn_coach_photo_tokens テーブル未適用（マイグレーション待ち）のため写真提出リンクを発行できませんでした。'
+        );
+      } else {
+        console.error(
+          '[KCN Coach Register] 写真提出用トークン発行エラー:',
+          issuedToken.error
+        );
+      }
+    }
 
     // 3. 申請者本人への受付確認メール ＋ 運営への審査申請通知（メール / Google Chat）
     let confirmationEmailSent = false;
@@ -362,50 +478,98 @@ export async function POST(req: NextRequest) {
         auth: { user: smtpUser, pass: smtpPass },
       });
 
+      const applicantEmailText =
+        reviewStatus === 'awaiting_photos'
+          ? [
+              `${displayName} 様`,
+              ``,
+              `キッズコーチナビへの認定コーチ登録申請をいただき、誠にありがとうございます。`,
+              `基本情報の申請を受け付けいたしました（現在：写真提出待ち）。`,
+              ``,
+              `━━━━━━━━━━━━━━━━━━━━━━`,
+              `申請番号：${applicationNumber}`,
+              `お名前：${displayName}`,
+              `肩書き：${title}`,
+              ...(coachingExperienceYears ? [`指導経験年数：${coachingExperienceYears}`] : []),
+              ...(formattedQualifications.length > 0
+                ? [`保有資格：${formattedQualifications.join(' / ')}`]
+                : []),
+              `指導種目：${sportCategories.join(' / ') || '未設定'}`,
+              `対応エリア：${targetAreas.join(' / ') || '未設定'}`,
+              `ステータス：写真提出待ち`,
+              `━━━━━━━━━━━━━━━━━━━━━━`,
+              ``,
+              `■ 本人確認用写真の提出について（必須）`,
+              `審査へ進むため、スマートフォンまたはカメラ付き端末より以下の専用リンクから「プロフィール用顔写真」と「リアルタイム顔撮影」の2点をご提出ください。`,
+              photoUploadUrl
+                ? `▼ 写真提出専用リンク（1回限り・7日間有効）\n${photoUploadUrl}`
+                : `※ 写真提出リンクの発行に問題が発生しました。お手数ですが ${CONTACT_RECIPIENT} まで申請番号を添えてご連絡ください。`,
+              ``,
+              `■ 今後の流れ`,
+              `1. 上記リンクから写真2点をご提出いただくと、通常の「運営目視審査待ち」へ移行します。`,
+              `2. 運営事務局にて目視審査を行います（通常1〜2営業日以内）。`,
+              `3. 審査承認後、本メールアドレス宛に承認のご連絡をお送りします。`,
+              ``,
+              `ご不明点がございましたら、お問い合わせフォーム（${origin}/contact）または ${CONTACT_RECIPIENT} までご連絡ください。`,
+              ``,
+              `--`,
+              `キッズコーチナビ（運営：SWIM PARTNERS）`,
+              `${origin}`,
+            ].join('\n')
+          : [
+              `${displayName} 様`,
+              ``,
+              `キッズコーチナビへの認定コーチ登録・審査申請をいただき、誠にありがとうございます。`,
+              `以下の内容にて申請を受け付けいたしました。`,
+              ``,
+              `━━━━━━━━━━━━━━━━━━━━━━`,
+              `申請番号：${applicationNumber}`,
+              `お名前：${displayName}`,
+              `肩書き：${title}`,
+              ...(coachingExperienceYears ? [`指導経験年数：${coachingExperienceYears}`] : []),
+              ...(formattedQualifications.length > 0
+                ? [`保有資格：${formattedQualifications.join(' / ')}`]
+                : []),
+              `指導種目：${sportCategories.join(' / ') || '未設定'}`,
+              `対応エリア：${targetAreas.join(' / ') || '未設定'}`,
+              `━━━━━━━━━━━━━━━━━━━━━━`,
+              ``,
+              `■ 今後の流れ`,
+              `1. 運営事務局にて、ご提出いただいた顔写真・カメラ撮影画像の目視審査を行います（通常1〜2営業日以内）。`,
+              `2. 審査承認後、本メールアドレス宛に承認のご連絡をお送りします。`,
+              `3. 承認後にコーチダッシュボードより、振込先口座（Stripe Connect）の連携およびレッスン枠の公開が可能になります。`,
+              ``,
+              `ご不明点がございましたら、お問い合わせフォーム（${origin}/contact）または ${CONTACT_RECIPIENT} までご連絡ください。`,
+              ``,
+              `--`,
+              `キッズコーチナビ（運営：SWIM PARTNERS）`,
+              `${origin}`,
+            ].join('\n');
+
+      const adminSubject =
+        reviewStatus === 'awaiting_photos'
+          ? `【キッズコーチナビ】新規コーチ申請（写真提出待ち）: ${displayName} [${applicationNumber}]`
+          : `【キッズコーチナビ】新規コーチ登録（目視審査待ち）: ${displayName} [${applicationNumber}]`;
+
       const [applicantMailResult] = await Promise.allSettled([
         transporter.sendMail({
           from: `"キッズコーチナビ運営事務局（SWIM PARTNERS）" <${smtpUser}>`,
           to: email,
           replyTo: CONTACT_RECIPIENT,
           subject: `【キッズコーチナビ】認定コーチ登録申請を受け付けました（申請番号: ${applicationNumber}）`,
-          text: [
-            `${displayName} 様`,
-            ``,
-            `キッズコーチナビへの認定コーチ登録・審査申請をいただき、誠にありがとうございます。`,
-            `以下の内容にて申請を受け付けいたしました。`,
-            ``,
-            `━━━━━━━━━━━━━━━━━━━━━━`,
-            `申請番号：${applicationNumber}`,
-            `お名前：${displayName}`,
-            `肩書き：${title}`,
-            ...(coachingExperienceYears ? [`指導経験年数：${coachingExperienceYears}`] : []),
-            ...(formattedQualifications.length > 0
-              ? [`保有資格：${formattedQualifications.join(' / ')}`]
-              : []),
-            `指導種目：${sportCategories.join(' / ') || '未設定'}`,
-            `対応エリア：${targetAreas.join(' / ') || '未設定'}`,
-            `━━━━━━━━━━━━━━━━━━━━━━`,
-            ``,
-            `■ 今後の流れ`,
-            `1. 運営事務局にて、ご提出いただいた顔写真・カメラ撮影画像の目視審査を行います（通常1〜2営業日以内）。`,
-            `2. 審査承認後、本メールアドレス宛に承認のご連絡をお送りします。`,
-            `3. 承認後にコーチダッシュボードより、振込先口座（Stripe Connect）の連携およびレッスン枠の公開が可能になります。`,
-            ``,
-            `ご不明点がございましたら、お問い合わせフォーム（${origin}/contact）または ${CONTACT_RECIPIENT} までご連絡ください。`,
-            ``,
-            `--`,
-            `キッズコーチナビ（運営：SWIM PARTNERS）`,
-            `${origin}`,
-          ].join('\n'),
+          text: applicantEmailText,
         }),
         transporter.sendMail({
           from: `"キッズコーチナビ 審査通知" <${smtpUser}>`,
           to: CONTACT_RECIPIENT,
-          subject: `【キッズコーチナビ】新規コーチ登録（目視審査待ち）: ${displayName} [${applicationNumber}]`,
+          subject: adminSubject,
           text: [
-            `新規コーチの登録・本人確認審査申請が届きました。`,
+            reviewStatus === 'awaiting_photos'
+              ? `新規コーチのフォーム先行申請（写真提出待ち）が届きました。写真が揃うまで承認できません。`
+              : `新規コーチの登録・本人確認審査申請が届きました。`,
             ``,
             `申請番号: ${applicationNumber}`,
+            `ステータス: ${reviewStatus === 'awaiting_photos' ? '写真提出待ち' : '目視審査待ち'}`,
             `コーチID: ${existingUser.id}`,
             `お名前: ${displayName}`,
             `メールアドレス: ${email}`,
@@ -430,7 +594,7 @@ export async function POST(req: NextRequest) {
     } else {
       console.warn(
         '[KCN Coach Register] SMTP環境変数未設定のため受付確認メール送信をスキップしました:',
-        { applicationNumber, email }
+        { applicationNumber, email, reviewStatus }
       );
     }
 
@@ -441,7 +605,9 @@ export async function POST(req: NextRequest) {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           text: [
-            `🏅 *【キッズコーチナビ】新規コーチ審査申請*`,
+            reviewStatus === 'awaiting_photos'
+              ? `📝 *【キッズコーチナビ】新規コーチ申請（写真提出待ち）*`
+              : `🏅 *【キッズコーチナビ】新規コーチ審査申請*`,
             `• 申請番号: ${applicationNumber}`,
             `• お名前: ${displayName}`,
             `• Email: ${email}`,
@@ -462,7 +628,15 @@ export async function POST(req: NextRequest) {
       coachId: existingUser.id,
       applicationNumber,
       confirmationEmailSent,
-      reviewStatus: 'pending_review',
+      reviewStatus,
+      ...(photoUploadUrl
+        ? {
+            photoUploadUrl,
+            photoToken,
+            photoSessionSecret,
+            photoTokenExpiresAt,
+          }
+        : {}),
     });
   } catch (err) {
     console.error('kcn coach register error:', err);
