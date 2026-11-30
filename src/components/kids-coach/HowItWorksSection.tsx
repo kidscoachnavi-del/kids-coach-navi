@@ -116,8 +116,8 @@ export default function HowItWorksSection() {
                   <Lock className="w-3 h-3 text-sky-600" />
                   <span>Stripeエスクロー保護</span>
                 </span>
-                <Link href="/checkout/slot-101" className="text-[11px] font-bold text-sky-600 hover:underline">
-                  決済画面例 →
+                <Link href="/#coaches" className="text-[11px] font-bold text-sky-600 hover:underline">
+                  コーチを探す →
                 </Link>
               </div>
             </div>

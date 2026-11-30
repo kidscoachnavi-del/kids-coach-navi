@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
 import {
   extractMonthlySeq,
   formatLegacyCoachApplicationNumber,
@@ -174,6 +175,62 @@ export async function POST(req: NextRequest) {
 
     const supabase = createAdminClient();
 
+    // 承認済みプロフィールの再申請による上書きを防止（既存行・kcn_users とも更新しない）
+    let authenticatedUserId: string | null = null;
+    try {
+      const authClient = await createClient();
+      const {
+        data: { user: authUser },
+      } = await authClient.auth.getUser();
+      if (authUser?.id) {
+        authenticatedUserId = authUser.id;
+      }
+    } catch {
+      // セッション未取得時はメールアドレスベースの既存ユーザー確認へフォールバック
+    }
+
+    if (authenticatedUserId) {
+      const { data: authProfile } = await supabase
+        .from('kcn_coach_profiles')
+        .select('review_status')
+        .eq('id', authenticatedUserId)
+        .maybeSingle();
+
+      if (authProfile?.review_status === 'approved') {
+        return NextResponse.json(
+          {
+            error:
+              'すでに承認済みのプロフィールがあります。内容の変更は運営までご連絡ください。',
+          },
+          { status: 409 }
+        );
+      }
+    }
+
+    let { data: existingUser } = await supabase
+      .from('kcn_users')
+      .select('id, email, name')
+      .ilike('email', email)
+      .maybeSingle();
+
+    if (existingUser?.id && existingUser.id !== authenticatedUserId) {
+      const { data: existingProfile } = await supabase
+        .from('kcn_coach_profiles')
+        .select('review_status')
+        .eq('id', existingUser.id)
+        .maybeSingle();
+
+      if (existingProfile?.review_status === 'approved') {
+        return NextResponse.json(
+          {
+            error:
+              'すでに承認済みのプロフィールがあります。内容の変更は運営までご連絡ください。',
+          },
+          { status: 409 }
+        );
+      }
+    }
+
     // QRコード連携トークン経由で提出済みの写真がある場合はサーバー側で安全に取得する
     let consumedHandoffTokenId: string | null = null;
     if (
@@ -223,12 +280,6 @@ export async function POST(req: NextRequest) {
       : 'awaiting_photos';
 
     // 1. kcn_users の取得または新規作成（既存Authユーザーがいる場合はそのIDを再利用）
-    let { data: existingUser } = await supabase
-      .from('kcn_users')
-      .select('id, email, name')
-      .ilike('email', email)
-      .maybeSingle();
-
     if (!existingUser) {
       let authUserId: string | null = null;
 
@@ -260,6 +311,24 @@ export async function POST(req: NextRequest) {
               error: `コーチアカウントの作成に失敗しました。${authErr?.message ? `(${authErr.message})` : ''}`,
             },
             { status: 500 }
+          );
+        }
+      }
+
+      if (authUserId && authUserId !== authenticatedUserId) {
+        const { data: matchedProfile } = await supabase
+          .from('kcn_coach_profiles')
+          .select('review_status')
+          .eq('id', authUserId)
+          .maybeSingle();
+
+        if (matchedProfile?.review_status === 'approved') {
+          return NextResponse.json(
+            {
+              error:
+                'すでに承認済みのプロフィールがあります。内容の変更は運営までご連絡ください。',
+            },
+            { status: 409 }
           );
         }
       }
