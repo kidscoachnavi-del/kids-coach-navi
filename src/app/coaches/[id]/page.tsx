@@ -46,6 +46,14 @@ export async function generateMetadata({
       url: `${SITE_URL}/coaches/${coach.id}`,
       title,
       description,
+      images: [
+        {
+          url: '/og-default.png',
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
     },
   };
 }

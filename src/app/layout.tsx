@@ -3,10 +3,31 @@ import Script from "next/script";
 import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
+const SITE_URL =
+  process.env.NEXT_PUBLIC_APP_URL || "https://kids-coach-navi.com";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "キッズコーチナビ ｜ Kids Coach Navi by SWIM PARTNERS",
   description: "子ども向け出張マンツーマンスポーツ指導プラットフォーム「キッズコーチナビ」",
   manifest: "/manifest.json",
+  openGraph: {
+    type: "website",
+    locale: "ja_JP",
+    siteName: "キッズコーチナビ by SWIM PARTNERS",
+    images: [
+      {
+        url: "/og-default.png",
+        width: 1200,
+        height: 630,
+        alt: "キッズコーチナビ by SWIM PARTNERS",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    images: ["/og-default.png"],
+  },
 };
 
 // 全ページ共通のビューポート設定（スケーリング・ズーム制御）
