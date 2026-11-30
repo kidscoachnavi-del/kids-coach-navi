@@ -50,6 +50,14 @@ export async function generateMetadata({
       url: `${siteUrl}/sports/${category.slug}`,
       title,
       description,
+      images: [
+        {
+          url: '/og-default.png',
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
     },
   };
 }
