@@ -105,7 +105,7 @@ async function issueCoachApplicationNumber(
 }
 
 /**
- * 認定コーチ新規登録・審査申請 API (POST /api/kcn/coach/register)
+ * 本人確認済みコーチ新規登録・審査申請 API (POST /api/kcn/coach/register)
  * - kcn_users（role: 'coach'）と kcn_coach_profiles（review_status: 'pending_review'）を保存
  * - 運営（info.swimpartners@gmail.com / Google Chat）へ目視審査依頼を通知
  */

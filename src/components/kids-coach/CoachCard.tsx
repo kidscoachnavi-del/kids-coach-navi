@@ -45,7 +45,7 @@ export default function CoachCard({ coach, slots = [], wide = false }: CoachCard
             </div>
           </div>
 
-          {/* 名前・肩書き・認定ステータス */}
+          {/* 名前・肩書き・本人確認済みステータス */}
           <div className="flex-1 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
               {coach.isVerified && (
