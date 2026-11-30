@@ -5,7 +5,6 @@ import { useParams } from 'next/navigation';
 import Link from 'next/link';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
-import { INITIAL_SERVICES, INITIAL_SLOTS, INITIAL_COACH_PROFILE } from '@/lib/kids-coach-store';
 import {
   Lock,
   Shield,
@@ -19,6 +18,7 @@ import {
   Zap,
   CreditCard,
   RotateCcw,
+  AlertCircle,
 } from 'lucide-react';
 
 const SAVED_CHECKOUT_KEY = 'kcn_saved_checkout_profile_v1';
@@ -39,72 +39,38 @@ interface SavedCheckoutProfile {
   stripePaymentMethodId: string;
 }
 
+interface LiveSlotData {
+  id: string;
+  start_time: string;
+  end_time: string;
+  service: {
+    id: string;
+    title: string;
+    price: number;
+    duration_minutes: number;
+    target_areas?: string[] | null;
+  } | null;
+  coach: {
+    id: string;
+    display_name: string;
+    title: string;
+    avatar_url?: string | null;
+    avg_rating?: number | string | null;
+    total_completed_lessons?: number | null;
+  } | null;
+}
+
 export default function CheckoutPage() {
   const params = useParams();
   const slotId = params?.slotId as string;
 
-  // 対象スロットおよびサービスの取得（実DB優先・モックフォールバック）
-  const fallbackSlot = INITIAL_SLOTS.find((s) => s.id === slotId) || INITIAL_SLOTS[0];
-  const fallbackService = fallbackSlot?.service || INITIAL_SERVICES[0];
-  const fallbackCoach = fallbackService.coach || INITIAL_COACH_PROFILE;
-
-  const [liveSlotData, setLiveSlotData] = useState<{
-    id: string;
-    start_time: string;
-    end_time: string;
-    service?: {
-      id: string;
-      title: string;
-      price: number;
-      duration_minutes: number;
-      target_areas?: string[];
-    };
-    coach?: {
-      id: string;
-      display_name: string;
-      title: string;
-      avatar_url: string;
-      avg_rating?: number | string | null;
-      total_completed_lessons?: number | null;
-    };
-  } | null>(null);
-
-  const slot = liveSlotData
-    ? {
-        ...fallbackSlot,
-        id: liveSlotData.id,
-        start_time: liveSlotData.start_time,
-        end_time: liveSlotData.end_time,
-      }
-    : fallbackSlot;
-  const service = liveSlotData?.service
-    ? {
-        ...fallbackService,
-        id: liveSlotData.service.id,
-        title: liveSlotData.service.title,
-        price: liveSlotData.service.price,
-        duration_minutes: liveSlotData.service.duration_minutes,
-        target_areas: liveSlotData.service.target_areas || fallbackService.target_areas,
-      }
-    : fallbackService;
-  const coach = liveSlotData?.coach
-    ? {
-        ...fallbackCoach,
-        id: liveSlotData.coach.id,
-        display_name: liveSlotData.coach.display_name,
-        title: liveSlotData.coach.title,
-        avatar_url: liveSlotData.coach.avatar_url || fallbackCoach.avatar_url,
-        avg_rating: Number(liveSlotData.coach.avg_rating ?? 0),
-        total_completed_lessons: Number(liveSlotData.coach.total_completed_lessons ?? 0),
-      }
-    : fallbackCoach;
+  const [liveSlotData, setLiveSlotData] = useState<LiveSlotData | null>(null);
+  const [isLoading, setIsLoading] = useState(true);
+  const [isNotFound, setIsNotFound] = useState(false);
 
   const [showDemoTools, setShowDemoTools] = useState(
     process.env.NODE_ENV !== 'production'
   );
-
-  // 料金計算: Wellne 25% / コーチ 75%
-  const totalAmount = service.price;
 
   // フォーム状態
   const [parentName, setParentName] = useState('');
@@ -125,24 +91,15 @@ export default function CheckoutPage() {
   const [isProcessing, setIsProcessing] = useState(false);
   const [isCompleted, setIsCompleted] = useState(false);
   const [paymentError, setPaymentError] = useState<string | null>(null);
-  const [createdBookingId, setCreatedBookingId] = useState('bk-demo-001');
+  const [createdBookingId, setCreatedBookingId] = useState('');
 
   // 初回マウント時に実DBスロット＆Stripe連携済み顧客プロフィールを読み込む（カード情報は一切保持しない）
   useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('demo') === '1') setShowDemoTools(true);
-    }
+    let cancelled = false;
 
-    if (slotId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slotId)) {
-      fetch(`/api/kcn/slots/${slotId}`)
-        .then((res) => res.json())
-        .then((data) => {
-          if (data?.slot) setLiveSlotData(data.slot);
-        })
-        .catch(() => {
-          // 取得失敗時はフォールバックのまま表示
-        });
+    if (typeof window !== 'undefined') {
+      const searchParams = new URLSearchParams(window.location.search);
+      if (searchParams.get('demo') === '1') setShowDemoTools(true);
     }
 
     try {
@@ -163,7 +120,53 @@ export default function CheckoutPage() {
     } catch {
       // ストレージ無効環境は無視
     }
-  }, []);
+
+    if (
+      !slotId ||
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slotId)
+    ) {
+      setLiveSlotData(null);
+      setIsNotFound(true);
+      setIsLoading(false);
+      return;
+    }
+
+    setIsLoading(true);
+    setIsNotFound(false);
+
+    fetch(`/api/kcn/slots/${slotId}`)
+      .then((res) => {
+        if (!res.ok) {
+          throw new Error('slot fetch failed');
+        }
+        return res.json();
+      })
+      .then((data) => {
+        if (cancelled) return;
+        const fetched = data?.slot as LiveSlotData | null | undefined;
+        if (!fetched || !fetched.service || !fetched.coach) {
+          setLiveSlotData(null);
+          setIsNotFound(true);
+        } else {
+          setLiveSlotData(fetched);
+          setIsNotFound(false);
+        }
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setLiveSlotData(null);
+        setIsNotFound(true);
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setIsLoading(false);
+        }
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [slotId]);
 
   // テスト太郎（会員番号0035）ワンクリック入力
   const handleSetTestTaro = () => {
@@ -179,7 +182,15 @@ export default function CheckoutPage() {
   /** 初回・Stripe Checkout 実API決済遷移 */
   const handlePay = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!agreedToTerms || isProcessing) return;
+    if (
+      !agreedToTerms ||
+      isProcessing ||
+      !liveSlotData ||
+      !liveSlotData.service ||
+      !liveSlotData.coach
+    ) {
+      return;
+    }
 
     setIsProcessing(true);
     setPaymentError(null);
@@ -189,9 +200,9 @@ export default function CheckoutPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          slotId: slot.id,
-          serviceId: service.id,
-          coachId: coach.id,
+          slotId: liveSlotData.id,
+          serviceId: liveSlotData.service.id,
+          coachId: liveSlotData.coach.id,
           parentName: parentName || 'テスト太郎',
           parentEmail: parentEmail || 'test_taro@wellne.example.com',
           parentPhone: parentPhone || '090-0000-0035',
@@ -242,7 +253,15 @@ export default function CheckoutPage() {
 
   /** 2回目以降のワンクリック決済（実API） */
   const handleOneClickPay = async () => {
-    if (!savedProfile || isProcessing) return;
+    if (
+      !savedProfile ||
+      isProcessing ||
+      !liveSlotData ||
+      !liveSlotData.service ||
+      !liveSlotData.coach
+    ) {
+      return;
+    }
     setIsProcessing(true);
     setPaymentError(null);
 
@@ -251,9 +270,9 @@ export default function CheckoutPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          slotId: slot.id,
-          serviceId: service.id,
-          coachId: coach.id,
+          slotId: liveSlotData.id,
+          serviceId: liveSlotData.service.id,
+          coachId: liveSlotData.coach.id,
           parentId: savedProfile.membershipNumber === '0035'
             ? '07f961c0-5ec7-4209-9296-4011362452ed'
             : '',
@@ -293,6 +312,71 @@ export default function CheckoutPage() {
     setSavedProfile(null);
     setUseOneClickMode(false);
   };
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-[#FDFBF7] text-[#2C2B29] flex flex-col font-sans">
+        <KidsCoachNavbar />
+        <main className="flex-1 py-12 flex items-center justify-center px-4">
+          <div className="bg-white rounded-3xl border border-[#EADBCC] p-8 sm:p-10 shadow-xs text-center max-w-md w-full space-y-3">
+            <Loader2 className="w-7 h-7 animate-spin text-[#E3644F] mx-auto" strokeWidth={2} />
+            <p className="text-sm font-bold text-[#2C2B29]">予約枠情報を読み込んでいます...</p>
+            <p className="text-xs text-[#5E5B54]">少々お待ちください。</p>
+          </div>
+        </main>
+        <KidsCoachFooter />
+      </div>
+    );
+  }
+
+  if (isNotFound || !liveSlotData || !liveSlotData.service || !liveSlotData.coach) {
+    return (
+      <div className="min-h-screen bg-[#FDFBF7] text-[#2C2B29] flex flex-col font-sans">
+        <KidsCoachNavbar />
+        <main className="flex-1 py-12 flex items-center justify-center px-4">
+          <div className="bg-white rounded-3xl border border-[#EADBCC] p-6 sm:p-10 shadow-xs text-center max-w-lg w-full space-y-5">
+            <div className="w-14 h-14 rounded-full bg-rose-50 text-[#E3644F] flex items-center justify-center mx-auto">
+              <AlertCircle className="w-7 h-7" strokeWidth={2} />
+            </div>
+            <div className="space-y-2">
+              <span className="inline-block text-[11px] font-bold text-[#E3644F] bg-[#E3644F]/10 px-3 py-1 rounded-full font-en">
+                404 NOT FOUND
+              </span>
+              <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29] tracking-tight">
+                ご指定の予約枠が見つかりませんでした
+              </h1>
+              <p className="text-xs sm:text-sm text-[#5E5B54] leading-relaxed">
+                URLが正しくないか、この予約枠はすでに受付終了または削除された可能性があります。
+                <br className="hidden sm:inline" />
+                コーチ一覧から最新の空き枠をお選びください。
+              </p>
+            </div>
+            <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+              <Link
+                href="/#coaches"
+                className="w-full sm:w-auto h-11 px-6 rounded-full bg-[#E3644F] hover:bg-[#d05540] text-white font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors shadow-xs whitespace-nowrap"
+              >
+                <span>コーチ一覧から探す</span>
+                <ArrowRight className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+              </Link>
+              <Link
+                href="/"
+                className="w-full sm:w-auto h-11 px-6 rounded-full bg-white border border-[#EADBCC] hover:bg-[#FDFBF7] text-[#2C2B29] font-bold text-xs sm:text-sm flex items-center justify-center transition-colors whitespace-nowrap"
+              >
+                トップページへ戻る
+              </Link>
+            </div>
+          </div>
+        </main>
+        <KidsCoachFooter />
+      </div>
+    );
+  }
+
+  const slot = liveSlotData;
+  const service = liveSlotData.service;
+  const coach = liveSlotData.coach;
+  const totalAmount = service.price;
 
   const datePart = slot.start_time.slice(0, 10);
   const timePart = `${slot.start_time.slice(11, 16)} - ${slot.end_time.slice(11, 16)}`;
@@ -809,7 +893,9 @@ export default function CheckoutPage() {
                   </div>
                   <div className="flex items-start gap-1.5 text-[#5E5B54]">
                     <MapPin className="w-3.5 h-3.5 text-[#E3644F] shrink-0 mt-0.5" strokeWidth={1.75} />
-                    <span className="leading-relaxed">{service.target_areas.join('・')}</span>
+                    <span className="leading-relaxed">
+                      {(service.target_areas || []).join('・') || '対応エリアはチャットで調整'}
+                    </span>
                   </div>
                 </div>
 
