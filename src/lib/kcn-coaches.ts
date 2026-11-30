@@ -144,7 +144,7 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
         areaSlugs: mapAreaToSlugs(areas),
         bio,
         achievements: [c.title],
-        coachingHistory: ['認定本人確認・目視審査通過コーチ'],
+        coachingHistory: ['本人確認・目視審査通過コーチ'],
         targetAges: primaryService?.targetAges || '4〜12歳（年中〜小学生）',
         message: '',
         isVerified: true,

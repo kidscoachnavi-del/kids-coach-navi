@@ -67,8 +67,8 @@ function formatSlotDateTimeJst(startIso: string, endIso: string): { date: string
 
 const EMPTY_COACH_PROFILE: CoachProfile = {
   id: '',
-  display_name: '認定コーチ',
-  title: 'キッズコーチナビ 認定コーチ',
+  display_name: '本人確認済みコーチ',
+  title: 'キッズコーチナビ 本人確認済みコーチ',
   avatar_url: '',
   bio: '',
   stripe_account_id: '',
@@ -519,7 +519,7 @@ export default function CoachDashboardClient({
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
                   <span className="text-[10px] sm:text-[11px] font-bold text-[#3E8E84] bg-[#3E8E84]/10 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                    認定コーチ出品・管理
+                    本人確認済みコーチ出品・管理
                   </span>
                   {profile.total_completed_lessons > 0 && profile.avg_rating > 0 && (
                     <span className="inline-flex items-center gap-1 font-en text-[11px] sm:text-xs font-extrabold text-[#2C2B29] bg-[#FCE7A2] px-2.5 py-0.5 rounded-full whitespace-nowrap">

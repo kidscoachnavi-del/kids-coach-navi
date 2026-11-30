@@ -5,9 +5,14 @@ import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import { ArrowLeft } from 'lucide-react';
 
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
 export const metadata: Metadata = {
   title: '特定商取引法に基づく表記 | キッズコーチナビ',
   description: 'キッズコーチナビ（運営：SWIM PARTNERS）の特定商取引法に基づく表記です。',
+  alternates: {
+    canonical: `${SITE_URL}/tokushoho`,
+  },
 };
 
 export default function TokushohoPage() {

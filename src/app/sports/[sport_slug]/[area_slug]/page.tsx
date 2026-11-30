@@ -36,9 +36,14 @@ export async function generateMetadata({
     };
   }
 
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
   return {
     title: `【${area.name}】子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ`,
     description: `${area.prefecture}${area.name}で受けられる子ども向け${category.name}の出張レッスン。ご希望の駅・エリア周辺での個別指導に対応。入会金・月会費なしの都度払い。運営：SWIM PARTNERS。`,
+    alternates: {
+      canonical: `${siteUrl}/sports/${category.slug}/${area.slug}`,
+    },
   };
 }
 
@@ -155,7 +160,7 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
                       </span>
                     ) : (
                       <span className="text-xs font-bold text-[#5E5B54] bg-[#F3EFE8] px-2.5 py-1 rounded-full">
-                        認定コーチ募集中・順次拡大中
+                        本人確認済みコーチ募集中・順次拡大中
                       </span>
                     )}
                   </div>
@@ -170,7 +175,7 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
                   </h1>
 
                   <p className="text-xs sm:text-sm text-[#5E5B54] leading-relaxed mb-6">
-                    {area.prefecture}{area.name}内のご希望エリアにて、認定コーチが出張してマンツーマンで指導します。具体的な実施場所は利用条件を確認のうえチャットで調整でき、入会金・月会費なしの都度払いで1回から気軽に始められます。
+                    {area.prefecture}{area.name}内のご希望エリアにて、本人確認済みコーチが出張してマンツーマンで指導します。具体的な実施場所は利用条件を確認のうえチャットで調整でき、入会金・月会費なしの都度払いで1回から気軽に始められます。
                   </p>
 
                   {/* 対応駅・エリア目安一覧（SSoT：施設名ではなく区・駅エリア表記） */}
@@ -268,7 +273,7 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
             ) : (
               <div className="p-8 text-center text-[#5E5B54] bg-white rounded-3xl border border-[#EADBCC] text-xs space-y-3">
                 <p className="font-bold text-[#2C2B29]">
-                  現在、{area.name}で{category.name}を担当できる認定コーチを順次募集・審査中です。
+                  現在、{area.name}で{category.name}を担当できる本人確認済みコーチを順次募集・審査中です。
                 </p>
                 <p>
                   下記リクエストフォームよりご希望をお寄せいただくと、対応コーチが登録され次第優先的にご案内します。

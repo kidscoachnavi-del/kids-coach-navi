@@ -6,10 +6,15 @@ import KidsCoachFooter from '@/components/kids-coach/Footer';
 import ContactFormClient from '@/components/kids-coach/ContactFormClient';
 import { ArrowLeft } from 'lucide-react';
 
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
 export const metadata: Metadata = {
   title: 'お問い合わせ | キッズコーチナビ',
   description:
     'キッズコーチナビ（運営：SWIM PARTNERS）へのお問い合わせ・情報開示請求窓口です。',
+  alternates: {
+    canonical: `${SITE_URL}/contact`,
+  },
 };
 
 export default function ContactPage() {

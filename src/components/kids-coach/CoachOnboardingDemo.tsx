@@ -677,7 +677,7 @@ export default function CoachOnboardingDemo() {
               COACH ONBOARDING & REVIEW
             </span>
             <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29] tracking-tight">
-              認定コーチ登録・審査フロー
+              本人確認済みコーチ登録・審査フロー
             </h1>
             <p className="text-xs sm:text-sm text-[#5E5B54] leading-relaxed">
               お子様への指導安全性を守るため、<strong>情報登録 → 運営による目視審査 → 審査承認 → 登録完了</strong> の流れで公開されます。

@@ -266,17 +266,22 @@ export default function HomePageClient({
     setOpenFaqs(nextState);
   };
 
+  const coachesWithAvailableSlots = realCoaches.filter((coach) =>
+    realSlots.some((slot) => slot.coachId === coach.id && slot.status === 'available')
+  );
+  const hasBookableCoaches = coachesWithAvailableSlots.length > 0;
+
   const findCoachForSport = (sportKey: SportKey): Coach | null => {
     const tab = SPORT_TABS[sportKey] || SPORT_TABS.kakekko;
     return (
-      realCoaches.find((c) =>
+      coachesWithAvailableSlots.find((c) =>
         tab.keywords.some(
           (kw) =>
             c.sports.some((s) => s.includes(kw)) ||
             c.sportsSlugs.includes(tab.sportSlug)
         )
       ) ||
-      realCoaches[0] ||
+      coachesWithAvailableSlots[0] ||
       null
     );
   };
@@ -694,6 +699,7 @@ export default function HomePageClient({
             </section>
 
             {/* ==================== 3. 直近で予約できるコーチ例 ==================== */}
+            {hasBookableCoaches && (
             <section id="coaches" className="px-4 sm:px-6 py-14 max-w-xl mx-auto border-t border-[#EADBCC]/60">
               <div className="text-center space-y-2 mb-6">
                 <span className="inline-block text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
@@ -703,7 +709,7 @@ export default function HomePageClient({
                   直近で予約できるコーチ
                 </h2>
                 <p className="text-xs text-[#5E5B54]">
-                  種目を切り替えて、今週予約可能な認定コーチと空き枠を確認できます。
+                  種目を切り替えて、今週予約可能な本人確認済みコーチと空き枠を確認できます。
                 </p>
               </div>
 
@@ -879,10 +885,10 @@ export default function HomePageClient({
               ) : (
               <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#EADBCC] shadow-xs text-center space-y-3">
                 <p className="font-heading text-sm sm:text-base font-bold text-[#2C2B29]">
-                  現在、認定コーチの審査・登録準備中です
+                  現在、本人確認済みコーチの審査・登録準備中です
                 </p>
                 <p className="text-xs text-[#5E5B54] leading-relaxed">
-                  審査を通過した認定コーチが公開され次第、こちらから空き枠の確認・ご予約が可能になります。
+                  審査を通過した本人確認済みコーチが公開され次第、こちらから空き枠の確認・ご予約が可能になります。
                 </p>
                 <div className="pt-1 flex flex-wrap justify-center gap-2.5">
                   <Link
@@ -901,6 +907,7 @@ export default function HomePageClient({
               </div>
               )}
             </section>
+            )}
 
             {/* ==================== 4. 課題提起セクション ==================== */}
             <section id="about" className="py-16 bg-white border-t border-[#EADBCC]/60">
@@ -1550,7 +1557,7 @@ export default function HomePageClient({
 
                   <div className="pt-2 text-center">
                     <a
-                      href="#coaches"
+                      href={hasBookableCoaches ? '#coaches' : '#search-box'}
                       className="inline-flex items-center gap-1.5 px-5 py-2.5 rounded-full bg-[#2C2B29] text-white text-xs font-bold hover:bg-[#3F3D39] transition-colors shadow-xs"
                     >
                       <span>空き枠のあるコーチを探す</span>

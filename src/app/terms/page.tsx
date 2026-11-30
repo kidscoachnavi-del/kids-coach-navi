@@ -5,9 +5,14 @@ import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import { ArrowLeft } from 'lucide-react';
 
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
 export const metadata: Metadata = {
   title: '利用規約（受講者・保護者様向け） | キッズコーチナビ',
   description: 'キッズコーチナビ（運営：SWIM PARTNERS）の受講者・保護者様向け利用規約です。',
+  alternates: {
+    canonical: `${SITE_URL}/terms`,
+  },
 };
 
 export default function TermsPage() {

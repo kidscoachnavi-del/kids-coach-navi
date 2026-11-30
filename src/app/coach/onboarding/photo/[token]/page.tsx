@@ -5,7 +5,7 @@ export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: '本人確認・写真提出（スマホ専用） | キッズコーチナビ',
-  description: 'キッズコーチナビ 認定コーチ申請の本人確認写真提出ページです。',
+  description: 'キッズコーチナビ 本人確認済みコーチ申請の本人確認写真提出ページです。',
   robots: {
     index: false,
     follow: false,

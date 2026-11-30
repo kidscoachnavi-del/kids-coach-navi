@@ -50,7 +50,7 @@ export default function CoachProfileHeader({ coach }: CoachProfileHeaderProps) {
           <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl sm:rounded-3xl bg-[#FCE7A2] border border-[#2C2B29]/25 flex items-center justify-center font-heading font-bold text-3xl sm:text-4xl text-[#2C2B29] shadow-2xs">
             {coach.initial || coach.name.charAt(0)}
             <span className="absolute -bottom-1.5 -right-1 bg-[#E3644F] text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-white">
-              認定プロ
+              本人確認済み
             </span>
           </div>
         </div>

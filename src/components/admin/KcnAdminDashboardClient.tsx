@@ -132,6 +132,7 @@ export default function KcnAdminDashboardClient() {
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingCoachId, setUpdatingCoachId] = useState<string | null>(null);
   const [previewCoach, setPreviewCoach] = useState<KcnCoach | null>(null);
+  const [previewOnTop, setPreviewOnTop] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{
     coach: KcnCoach;
     action: 'approve' | 'reject';
@@ -143,6 +144,11 @@ export default function KcnAdminDashboardClient() {
     if (!previewCoach && !confirmAction) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (previewCoach && previewOnTop) {
+        setPreviewCoach(null);
+        setPreviewOnTop(false);
+        return;
+      }
       if (confirmAction) {
         if (updatingCoachId !== confirmAction.coach.id) {
           setConfirmAction(null);
@@ -151,11 +157,14 @@ export default function KcnAdminDashboardClient() {
         }
         return;
       }
-      if (previewCoach) setPreviewCoach(null);
+      if (previewCoach) {
+        setPreviewCoach(null);
+        setPreviewOnTop(false);
+      }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewCoach, confirmAction, updatingCoachId]);
+  }, [previewCoach, previewOnTop, confirmAction, updatingCoachId]);
 
   const [summary, setSummary] = useState<KcnSummary>({
     totalSales: 0,
@@ -201,6 +210,7 @@ export default function KcnAdminDashboardClient() {
 
   const openConfirmModal = (coach: KcnCoach, action: 'approve' | 'reject') => {
     if (action === 'approve' && !canApproveCoach(coach)) return;
+    setPreviewOnTop(false);
     setPhotoCompareChecked(false);
     setRejectReason('');
     setConfirmAction({ coach, action });
@@ -266,6 +276,7 @@ export default function KcnAdminDashboardClient() {
       setRejectReason('');
       if (previewCoach?.id === targetCoachId) {
         setPreviewCoach(null);
+        setPreviewOnTop(false);
       }
     }
   };
@@ -762,8 +773,11 @@ export default function KcnAdminDashboardClient() {
         <div
           role="dialog"
           aria-modal="true"
-          onClick={() => setPreviewCoach(null)}
-          className="fixed inset-0 z-50 bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4"
+          onClick={() => {
+            setPreviewCoach(null);
+            setPreviewOnTop(false);
+          }}
+          className={`fixed inset-0 ${previewOnTop ? 'z-[70]' : 'z-50'} bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4`}
         >
           <div
             onClick={(e) => e.stopPropagation()}
@@ -781,7 +795,10 @@ export default function KcnAdminDashboardClient() {
               </div>
               <button
                 type="button"
-                onClick={() => setPreviewCoach(null)}
+                onClick={() => {
+                  setPreviewCoach(null);
+                  setPreviewOnTop(false);
+                }}
                 aria-label="閉じる"
                 className="p-2 rounded-full text-white/80 hover:text-white hover:bg-white/10 cursor-pointer"
               >
@@ -887,7 +904,10 @@ export default function KcnAdminDashboardClient() {
             <div className="px-5 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
               <button
                 type="button"
-                onClick={() => setPreviewCoach(null)}
+                onClick={() => {
+                  setPreviewCoach(null);
+                  setPreviewOnTop(false);
+                }}
                 className="h-9 px-4 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-xs font-bold text-slate-700 cursor-pointer"
               >
                 閉じる
@@ -987,9 +1007,8 @@ export default function KcnAdminDashboardClient() {
                     <button
                       type="button"
                       onClick={() => {
-                        const target = confirmAction.coach;
-                        closeConfirmModal();
-                        setPreviewCoach(target);
+                        setPreviewCoach(confirmAction.coach);
+                        setPreviewOnTop(true);
                       }}
                       className="text-xs font-bold text-[#3E8E84] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
