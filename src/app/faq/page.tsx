@@ -6,10 +6,15 @@ import KidsCoachFooter from '@/components/kids-coach/Footer';
 import JsonLd from '@/components/kids-coach/JsonLd';
 import { ArrowLeft, HelpCircle, MessageSquare } from 'lucide-react';
 
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
 export const metadata: Metadata = {
   title: 'よくある質問（FAQ） | キッズコーチナビ',
   description:
     'キッズコーチナビ（運営：SWIM PARTNERS）の料金、キャンセル・雨天振替、持ち物、安全管理・保険等に関するよくある質問をまとめています。',
+  alternates: {
+    canonical: `${SITE_URL}/faq`,
+  },
 };
 
 const FAQ_SECTIONS = [

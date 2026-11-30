@@ -483,7 +483,7 @@ export async function POST(req: NextRequest) {
           ? [
               `${displayName} 様`,
               ``,
-              `キッズコーチナビへの認定コーチ登録申請をいただき、誠にありがとうございます。`,
+              `キッズコーチナビへの本人確認済みコーチ登録申請をいただき、誠にありがとうございます。`,
               `基本情報の申請を受け付けいたしました（現在：写真提出待ち）。`,
               ``,
               `━━━━━━━━━━━━━━━━━━━━━━`,
@@ -519,7 +519,7 @@ export async function POST(req: NextRequest) {
           : [
               `${displayName} 様`,
               ``,
-              `キッズコーチナビへの認定コーチ登録・審査申請をいただき、誠にありがとうございます。`,
+              `キッズコーチナビへの本人確認済みコーチ登録・審査申請をいただき、誠にありがとうございます。`,
               `以下の内容にて申請を受け付けいたしました。`,
               ``,
               `━━━━━━━━━━━━━━━━━━━━━━`,
@@ -556,7 +556,7 @@ export async function POST(req: NextRequest) {
           from: `"キッズコーチナビ運営事務局（SWIM PARTNERS）" <${smtpUser}>`,
           to: email,
           replyTo: CONTACT_RECIPIENT,
-          subject: `【キッズコーチナビ】認定コーチ登録申請を受け付けました（申請番号: ${applicationNumber}）`,
+          subject: `【キッズコーチナビ】本人確認済みコーチ登録申請を受け付けました（申請番号: ${applicationNumber}）`,
           text: applicantEmailText,
         }),
         transporter.sendMail({

@@ -88,7 +88,7 @@ export default function DemandRequestCard({
             種目・エリアをリクエストする
           </h2>
           <p className="text-xs text-[#5E5B54] mt-0.5 leading-relaxed">
-            ご希望条件をお送りいただくと、対応可能な認定コーチの募集・優先手配に活用し、見つかり次第ご案内します。
+            ご希望条件をお送りいただくと、対応可能な本人確認済みコーチの募集・優先手配に活用し、見つかり次第ご案内します。
           </p>
         </div>
 

@@ -71,7 +71,7 @@ export default function CoachListSection({
               Verified Professionals Ready to Dispatch to Your Local Park or Pool
             </p>
             <h2 className="font-jp-serif text-2xl sm:text-3xl lg:text-4xl font-bold text-slate-900 tracking-[0.04em] leading-[1.4]">
-              「種目 × エリア」で即座に見つかる認定プロコーチ一覧
+              「種目 × エリア」で即座に見つかる本人確認済みコーチ一覧
             </h2>
           </div>
 

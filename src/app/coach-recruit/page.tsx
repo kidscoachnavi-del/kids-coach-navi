@@ -10,10 +10,15 @@ import {
     Users,
 } from 'lucide-react';
 
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
 export const metadata: Metadata = {
     title: '初期パートナーコーチ募集 | キッズコーチナビ (Kids Coach Navi)',
     description:
         '水泳・かけっこ・体育対策の個別指導マッチング「キッズコーチナビ」の初期パートナーコーチ募集ページ。集客・決済丸投げで週末1コマから指導できます。',
+    alternates: {
+        canonical: `${SITE_URL}/coach-recruit`,
+    },
 };
 
 const ONBOARDING_URL =
@@ -37,7 +42,7 @@ const BENEFITS = [
         icon: Sparkles,
         title: '初期パートナー限定の優先案内',
         description:
-            'ローンチ初期にご登録いただいた認定コーチには、対応エリアのお子さま・保護者様からのレッスン依頼を優先的にご案内します。',
+            'ローンチ初期にご登録いただいた本人確認済みコーチには、対応エリアのお子さま・保護者様からのレッスン依頼を優先的にご案内します。',
     },
 ];
 
@@ -115,7 +120,7 @@ export default function CoachRecruitPage() {
                             href={ONBOARDING_URL}
                             className="w-full sm:w-auto max-w-full px-4 sm:px-8 py-3.5 sm:py-4 rounded-full bg-[#F26B5B] hover:bg-[#E05A4A] text-white font-bold text-xs sm:text-sm shadow-sm transition-colors whitespace-nowrap inline-flex items-center justify-center gap-2"
                         >
-                            <span>認定コーチ登録へ進む（無料）</span>
+                            <span>本人確認済みコーチ登録へ進む（無料）</span>
                             <ArrowRight className="h-4 w-4 shrink-0" />
                         </a>
                     </div>
@@ -190,7 +195,7 @@ export default function CoachRecruitPage() {
                             ONBOARDING FLOW
                         </p>
                         <h2 className="text-xl sm:text-2xl font-extrabold text-[#1C1917]">
-                            認定コーチ登録・審査の4ステップ
+                            本人確認済みコーチ登録・審査の4ステップ
                         </h2>
                     </div>
 
@@ -213,19 +218,19 @@ export default function CoachRecruitPage() {
                 {/* 下部CTA */}
                 <section className="rounded-2xl border border-[#0D9488]/25 bg-white p-6 sm:p-10 text-center space-y-5 shadow-sm">
                     <h2 className="text-xl sm:text-2xl font-extrabold text-[#1C1917]">
-                        まずは認定コーチ登録へ
+                        まずは本人確認済みコーチ登録へ
                     </h2>
                     <p className="mx-auto max-w-lg text-xs sm:text-sm text-stone-600 leading-relaxed">
                         ご登録内容をもとに簡単な審査を行ったあと、レッスン受付を開始できます。
                         <br className="hidden sm:inline" />
-                        下のボタンから公式の「認定コーチ登録・審査フロー」へお進みください。
+                        下のボタンから公式の「本人確認済みコーチ登録・審査フロー」へお進みください。
                     </p>
                     <div className="pt-1 flex justify-center">
                         <a
                             href={ONBOARDING_URL}
                             className="w-full sm:w-auto max-w-full px-4 sm:px-10 py-4 rounded-full bg-[#F26B5B] hover:bg-[#E05A4A] text-white font-bold text-xs sm:text-sm shadow-sm transition-colors whitespace-nowrap inline-flex items-center justify-center gap-2"
                         >
-                            <span>認定コーチ登録・審査へ進む</span>
+                            <span>本人確認済みコーチ登録・審査へ進む</span>
                             <ArrowRight className="h-4 w-4 shrink-0" />
                         </a>
                     </div>

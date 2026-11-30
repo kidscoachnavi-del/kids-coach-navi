@@ -36,7 +36,7 @@ export async function generateMetadata({
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
   const title = `子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ by SWIM PARTNERS`;
-  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に認定コーチが出張指導。運営：SWIM PARTNERS。`;
+  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に本人確認済みコーチが出張指導。運営：SWIM PARTNERS。`;
 
   return {
     title,
@@ -217,7 +217,7 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
                   {category.name}の担当コーチ（{coaches.length}名）
                 </h2>
                 <p className="text-xs text-[#5E5B54] mt-1">
-                  事前審査・本人確認済みの認定コーチです。空き枠を確認して日程調整をご相談いただけます。
+                  事前審査を通過した本人確認済みコーチです。空き枠を確認して日程調整をご相談いただけます。
                 </p>
               </div>
             </div>
@@ -245,7 +245,7 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
             ) : (
               <div className="p-8 text-center text-[#5E5B54] bg-white rounded-3xl border border-[#EADBCC] text-xs space-y-3">
                 <p className="font-bold text-[#2C2B29]">
-                  現在、{category.name}を担当できる認定コーチを順次募集・審査中です。
+                  現在、{category.name}を担当できる本人確認済みコーチを順次募集・審査中です。
                 </p>
                 <p>
                   ご希望のエリア・条件は下記リクエストフォームよりお寄せください。対応可能なコーチが登録され次第ご案内します。
@@ -273,7 +273,7 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
               <span>東京都内の{category.name} 対応エリア（初期対象6区）</span>
             </h3>
             <p className="text-xs text-[#5E5B54] mb-6">
-              現在は東京都内6区を中心に展開しています。ご希望の区を選択すると、駅・エリア別の対応状況や認定コーチをご確認いただけます。
+              現在は東京都内6区を中心に展開しています。ご希望の区を選択すると、駅・エリア別の対応状況や本人確認済みコーチをご確認いただけます。
             </p>
 
             <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-6 gap-3">

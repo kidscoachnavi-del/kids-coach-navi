@@ -5,9 +5,14 @@ import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import { ArrowLeft } from 'lucide-react';
 
+const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
 export const metadata: Metadata = {
   title: 'プライバシーポリシー | キッズコーチナビ',
   description: 'キッズコーチナビ（運営：SWIM PARTNERS）のプライバシーポリシーです。',
+  alternates: {
+    canonical: `${SITE_URL}/privacy`,
+  },
 };
 
 export default function PrivacyPage() {
