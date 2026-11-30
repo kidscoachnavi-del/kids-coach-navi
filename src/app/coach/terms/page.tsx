@@ -6,7 +6,7 @@ import { ArrowLeft } from 'lucide-react';
 
 export const metadata: Metadata = {
   title: 'コーチ利用規約 | キッズコーチナビ',
-  description: 'キッズコーチナビ（運営：SWIM PARTNERS）の認定コーチ向け利用規約です。',
+  description: 'キッズコーチナビ（運営：SWIM PARTNERS）の本人確認済みコーチ向け利用規約です。',
   robots: {
     index: false,
     follow: false,
@@ -34,7 +34,7 @@ export default function CoachTermsPage() {
                 COACH TERMS OF SERVICE
               </span>
               <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
-                キッズコーチナビ 認定コーチ利用規約
+                キッズコーチナビ 本人確認済みコーチ利用規約
               </h1>
               <p className="text-[11px] text-[#8A857B]">運営事業者：SWIM PARTNERS</p>
             </header>
