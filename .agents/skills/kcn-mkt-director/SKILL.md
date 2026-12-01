@@ -41,3 +41,4 @@ description: キッズコーチナビのSNSマーケティング統括ディレ�
    - 分析：`kcn-mkt-analyst` にGA4（`G-8R8G8QKZYJ`）・`/go/sns` UTM・SNS反応・ベンチマーク（`sns_benchmark_accounts`）の集計を指示する。
    - 執筆：`kcn-mkt-x-writer`（X投稿）、`kcn-mkt-threads-writer`（Threads投稿）にテーマ・切り口を指示する。
    - 監査：公開前に必ず `kids-coach-navi-sns-guardrails` による監査を通過させる。差し戻しとなった場合は指示を修正して再執筆させる。
+   - **直接募集型の必須枠**：共感・専門性コンテンツだけでは『コーチ募集』と伝わらない。週次バッチには『【コーチ募集】＋対象・エリア・単価・報酬・働き方＋プロフィールからの応募導線』を明記した直接募集型を必ず含める（目安：X は7本中2本以上、Threads は4本中1本以上）。監査役は直接募集型がゼロのバッチを差し戻す。
