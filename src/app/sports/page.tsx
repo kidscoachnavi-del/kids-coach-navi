@@ -16,7 +16,7 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
 
 const PAGE_TITLE =
-  '種目一覧・子ども向け出張スポーツ指導 | キッズコーチナビ by SWIM PARTNERS';
+  '種目一覧・子ども向け出張スポーツ指導 | キッズコーチナビ';
 const PAGE_DESCRIPTION =
   'かけっこ・陸上、学校体育克服（逆上がり・跳び箱・縄跳び）、水泳の子ども向け出張マンツーマン指導。東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に本人確認済みコーチが指導します。';
 

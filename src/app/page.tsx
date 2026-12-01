@@ -36,7 +36,7 @@ export const metadata: Metadata = {
         url: '/og-default.png',
         width: 1200,
         height: 630,
-        alt: 'キッズコーチナビ by SWIM PARTNERS',
+        alt: 'キッズコーチナビ',
       },
     ],
   },

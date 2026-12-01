@@ -16,7 +16,7 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
 
 const PAGE_TITLE =
-  'コーチ一覧・本人確認済みスポーツコーチ | キッズコーチナビ by SWIM PARTNERS';
+  'コーチ一覧・本人確認済みスポーツコーチ | キッズコーチナビ';
 const PAGE_DESCRIPTION =
   'キッズコーチナビに登録されている本人確認・事前審査済みのスポーツコーチ一覧。かけっこ・陸上、学校体育、水泳のマンツーマン出張指導に対応しています。';
 
