@@ -45,7 +45,8 @@ next-env.d.ts
 # scratch and test artifacts
 /scratch/
 /models/
-/.agents/
+/.agents/*
+!/.agents/skills/
 *.code-workspace
 supabase/.temp/
 scripts/*.json
