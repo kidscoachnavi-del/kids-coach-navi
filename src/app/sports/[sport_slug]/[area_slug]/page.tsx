@@ -211,7 +211,7 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
                     </div>
                     <div className="bg-[#FDFBF7] p-3 rounded-2xl border border-[#EADBCC] flex items-center gap-2">
                       <Check className="w-3.5 h-3.5 text-[#3E8E84] shrink-0" strokeWidth={2} />
-                      <span>前日正午まで無料キャンセル</span>
+                      <span>前日正午までキャンセル無料</span>
                     </div>
                   </div>
                 </div>

@@ -159,7 +159,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: 'レッスン場所',
     question: 'レッスン場所はどのように決まりますか？',
     answer:
-      'かけっこや鉄棒などはご自宅近くの公園や広場で実施可能です。水泳などの施設競技は、個人指導が許可されているプールやスポーツ施設をご利用いただきます（公営施設等では指導が禁止されている場合があるため、対応エリア内であればコーチから実施可能な最適スポットをご提案します）。',
+      'レッスン場所は、対応エリア内で実施可能な場所をコーチがご提案し、相談のうえ決定します。かけっこや鉄棒などはご自宅近くの公園や広場、水泳などの施設競技は個人指導が可能なプールやスポーツ施設が候補です。公営施設など、指導が認められていない場所では実施しません。',
   },
   {
     id: 2,
@@ -180,7 +180,7 @@ const FAQ_ITEMS: FaqItem[] = [
     category: '変更・キャンセル',
     question: '急な発熱や雨天時の変更・キャンセルはできますか？',
     answer:
-      '通常のご変更・キャンセルは前日正午（12:00）まで無料で対応しています。屋外レッスンにおける雨天時は、当日の開始2時間前まで手数料なしで別日へ振り替え可能です。',
+      '通常のご変更・キャンセルは前日正午（12:00）までキャンセル無料で対応しています。屋外レッスンにおける雨天時は、当日の開始2時間前まで無償で別日へ振り替え可能です。',
   },
   {
     id: 5,
@@ -731,10 +731,22 @@ export default function HomePageClient({
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
-                    <span>前日正午まで無料振替OK</span>
+                    <span>前日正午までキャンセル無料</span>
                   </span>
                 </div>
               </div>
+              </div>
+            </section>
+
+            {/* ==================== 2.5 サービス概要（事実定義） ==================== */}
+            <section
+              aria-label="キッズコーチナビについて"
+              className="px-4 sm:px-6 pb-10 sm:pb-12 max-w-xl mx-auto lg:max-w-5xl lg:px-10"
+            >
+              <div className="bg-white/90 rounded-2xl sm:rounded-3xl px-5 py-4 sm:px-7 sm:py-5 border border-[#EADBCC] shadow-2xs">
+                <p className="text-xs sm:text-[13px] lg:text-sm text-[#5E5B54] leading-relaxed">
+                  キッズコーチナビは、SWIM PARTNERSが運営する子ども向け出張マンツーマンスポーツ指導のマッチングプラットフォームです。水泳・かけっこ・体育対策の3種目を、東京都内の世田谷区・目黒区・港区・渋谷区・品川区・新宿区を中心に、3歳〜高校生（中心は小学生）を対象に提供しています。料金は1回60分 ¥5,000〜（税込・交通費込）、入会金・月会費0円の都度払いです。コーチは全員、顔写真と登録時の顔撮影、運営の目視審査を経た本人確認済みコーチです。
+                </p>
               </div>
             </section>
 
@@ -1192,15 +1204,15 @@ export default function HomePageClient({
                         </span>
                       </div>
                       <h3 className="font-heading text-sm sm:text-base font-bold text-[#2C2B29] leading-snug">
-                        ご希望の公園や利用可能な場所へコーチが出張
+                        対応エリア内の公園や利用可能な施設へコーチが出張
                       </h3>
                       <p className="text-xs text-[#5E5B54] leading-relaxed">
-                        遠くの教室へ毎回通う必要はありません。近所の公園や広場、個人指導が許可されているスポーツ施設など、ご希望の場所へコーチが伺います。
+                        レッスン場所は、対応エリア内で実施可能な場所をコーチがご提案し、相談のうえ決定します。かけっこや鉄棒などはご自宅近くの公園や広場、水泳などの施設競技は個人指導が可能なプールやスポーツ施設が候補です。公営施設など、指導が認められていない場所では実施しません。
                       </p>
                       <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[10px] font-bold text-[#2C2B29]">
                         <span className="inline-flex items-center gap-1">
                           <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
-                          <span>ご指定の公園・利用可能施設でOK</span>
+                          <span>対応エリア内でコーチが候補をご提案</span>
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
@@ -1242,7 +1254,7 @@ export default function HomePageClient({
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
-                          <span>前日正午まで無料振替OK</span>
+                          <span>前日正午までキャンセル無料</span>
                         </span>
                       </div>
                     </div>
@@ -1504,7 +1516,7 @@ export default function HomePageClient({
                         '入会金・月会費はかかりません',
                         'コーチの出張交通費も込み',
                         '日程決定後のカード事前決済',
-                        '前日正午まで無料振替OK',
+                        '前日正午までキャンセル無料',
                       ].map((point) => (
                         <div
                           key={point}
@@ -1722,7 +1734,7 @@ export default function HomePageClient({
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
-                    <span>前日正午まで無料振替OK</span>
+                    <span>前日正午までキャンセル無料</span>
                   </span>
                   <span className="inline-flex items-center gap-1">
                     <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />

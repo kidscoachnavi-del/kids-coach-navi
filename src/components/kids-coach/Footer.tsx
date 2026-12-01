@@ -37,7 +37,7 @@ export default function KidsCoachFooter({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#3E8E84]" strokeWidth={2} />
-                  レッスン完了後の自動売上振込
+                  レッスン完了後に運営から銀行振込でお支払い
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#3E8E84]" strokeWidth={2} />
@@ -123,7 +123,7 @@ export default function KidsCoachFooter({
           <div className="pt-6 flex flex-col sm:flex-row justify-between items-center gap-4 text-xs text-white/60">
             <div>運営事業者：SWIM PARTNERS</div>
             <div className="text-white/75">
-              本人確認済コーチによるマンツーマン指導 ／ クレジットカード事前決済
+              本人確認済みコーチによるマンツーマン指導 ／ クレジットカード事前決済
             </div>
             <div className="font-en">&copy; 2026 SWIM PARTNERS. All rights reserved.</div>
           </div>

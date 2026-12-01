@@ -36,7 +36,7 @@ export async function generateMetadata({
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
   const title = `子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ`;
-  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に認定コーチが出張指導。運営：SWIM PARTNERS。`;
+  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に本人確認済みコーチが出張指導。運営：SWIM PARTNERS。`;
 
   return {
     title,
@@ -98,7 +98,7 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
     areaServed: AREA_LIST.map((area) => `${area.prefecture}${area.name}`),
     audience: {
       '@type': 'Audience',
-      audienceType: '保護者・お子様（3歳〜高校生）',
+      audienceType: '3歳〜高校生（中心は小学生）',
     },
   };
 

@@ -295,7 +295,7 @@ export default function StripeMockModal({
 
             <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#5E5B54]">
               <Shield className="w-3.5 h-3.5 text-[#3E8E84] shrink-0" strokeWidth={1.75} />
-              <span>前日正午まで無料キャンセル可能</span>
+              <span>前日正午までキャンセル無料</span>
             </div>
           </div>
         )}
