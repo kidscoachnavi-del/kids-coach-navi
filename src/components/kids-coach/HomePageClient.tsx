@@ -444,7 +444,7 @@ export default function HomePageClient({
           }`}
         >
           {/* ==================== 1. Header ==================== */}
-          <header className="w-full pt-6 pb-2 px-6 sm:px-10 flex items-center justify-between max-w-5xl mx-auto relative z-20">
+          <header className="w-full pt-6 pb-2 px-6 sm:px-10 flex items-center justify-between max-w-5xl lg:max-w-6xl lg:gap-4 mx-auto relative z-20">
             <Link href="/" className="flex items-center gap-2.5 shrink-0">
               {/* 幾何学カードアイコン */}
               <div className="relative w-7 h-9 shrink-0">
@@ -458,7 +458,44 @@ export default function HomePageClient({
               </span>
             </Link>
 
-            {/* 右上ハンバーガーメニュー */}
+            {/* PC（lg以上）用の横並びナビ ＋ CTA（遷移先はハンバーガーメニュー内と同一） */}
+            <nav
+              aria-label="メインナビゲーション"
+              className="hidden lg:flex items-center gap-0.5 xl:gap-1 text-xs xl:text-[13px] font-bold text-[#2C2B29] min-w-0"
+            >
+              <a href="#search-box" className="px-2 xl:px-2.5 py-2 rounded-lg hover:bg-white hover:text-[#E3644F] transition-colors whitespace-nowrap">
+                コーチを探す
+              </a>
+              <a href="#features" className="px-2 xl:px-2.5 py-2 rounded-lg hover:bg-white hover:text-[#E3644F] transition-colors whitespace-nowrap">
+                選ばれる理由
+              </a>
+              <a href="#cases" className="px-2 xl:px-2.5 py-2 rounded-lg hover:bg-white hover:text-[#E3644F] transition-colors whitespace-nowrap">
+                レッスン例
+              </a>
+              <a href="#pricing" className="px-2 xl:px-2.5 py-2 rounded-lg hover:bg-white hover:text-[#E3644F] transition-colors whitespace-nowrap">
+                料金・流れ
+              </a>
+              <a href="#faq" className="px-2 xl:px-2.5 py-2 rounded-lg hover:bg-white hover:text-[#E3644F] transition-colors whitespace-nowrap">
+                FAQ
+              </a>
+            </nav>
+            <div className="hidden lg:flex items-center gap-2 shrink-0">
+              <Link
+                href="/chat"
+                className="hidden xl:inline-flex px-4 py-2 rounded-full bg-white border border-[#EADBCC] hover:border-[#E3644F] text-xs font-bold text-[#2C2B29] transition-colors whitespace-nowrap"
+              >
+                チャット・予約管理
+              </Link>
+              <Link
+                href={currentCoach ? `/coaches/${currentCoach.id}` : `/sports/${selectedTab.sportSlug}`}
+                className="inline-flex items-center gap-1 px-4 py-2 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold shadow-xs transition-colors whitespace-nowrap"
+              >
+                <span>{currentCoach ? '空き日程を見る' : '種目別ページへ'}</span>
+                <ChevronRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+              </Link>
+            </div>
+
+            {/* 右上ハンバーガーメニュー（lg未満のみ表示） */}
             <button
               type="button"
               aria-label="Menu"
@@ -466,7 +503,7 @@ export default function HomePageClient({
                 setMenuOpen((prev) => !prev);
                 showToast('メニューを開きます');
               }}
-              className="p-2 -mr-2 text-[#2C2B29] hover:opacity-70 transition-opacity focus:outline-none cursor-pointer"
+              className="lg:hidden p-2 -mr-2 text-[#2C2B29] hover:opacity-70 transition-opacity focus:outline-none cursor-pointer"
             >
               {menuOpen ? (
                 <X className="w-6 h-6" strokeWidth={1.75} />
@@ -485,9 +522,9 @@ export default function HomePageClient({
             </button>
           </header>
 
-          {/* ドロップダウンメニュー（ハンバーガー展開時） */}
+          {/* ドロップダウンメニュー（ハンバーガー展開時・lg未満のみ） */}
           {menuOpen && (
-            <div className="max-w-xl mx-auto px-6 pb-4">
+            <div className="max-w-xl mx-auto px-6 pb-4 lg:hidden">
               <nav className="bg-white rounded-2xl p-4 border border-[#EADBCC] shadow-sm space-y-1.5 text-xs font-bold text-[#2C2B29]">
                 <a
                   href="#search-box"
@@ -562,11 +599,11 @@ export default function HomePageClient({
 
           <main>
             {/* ==================== 2. Hero Section ==================== */}
-            <section className="relative px-4 sm:px-6 pt-2 pb-16 max-w-xl mx-auto flex flex-col items-center text-center overflow-x-hidden">
+            <section className="relative px-4 sm:px-6 pt-2 pb-16 max-w-xl mx-auto flex flex-col items-center text-center overflow-x-hidden lg:max-w-6xl lg:px-10 lg:pt-10 lg:pb-24 lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] lg:gap-14 lg:items-center lg:text-left">
               {/* 1枚イラスト ＆ 幾何学モチーフエリア（窓なし・透過配置） */}
-              <div className="relative w-full max-w-[360px] aspect-[3/4] flex items-center justify-center mb-6">
+              <div className="relative w-full max-w-[360px] aspect-[3/4] flex items-center justify-center mb-6 lg:order-2 lg:max-w-[460px] lg:mb-0 lg:mx-auto">
                 {/* 背景の斜めイエロー長方形カード */}
-                <div className="absolute w-[220px] h-[310px] bg-[#FCE7A2]/85 rounded-[36px] rotate-10 -translate-y-1 translate-x-1 shadow-xs pointer-events-none" />
+                <div className="absolute w-[220px] h-[310px] lg:w-[280px] lg:h-[395px] bg-[#FCE7A2]/85 rounded-[36px] rotate-10 -translate-y-1 translate-x-1 shadow-xs pointer-events-none" />
 
                 {/* 幾何学図形の浮遊装飾 */}
                 <div className="absolute top-10 left-2 w-7 h-7 bg-[#88C8D8]/85 rounded-lg -rotate-12 animate-float-1 pointer-events-none" />
@@ -587,22 +624,24 @@ export default function HomePageClient({
                 </div>
               </div>
 
+              {/* テキスト＋検索カードのラッパー（lg未満は contents で従来レイアウトを維持） */}
+              <div className="contents lg:block lg:order-1 lg:min-w-0">
               {/* タイポグラフィ ＆ コピー（活版印刷の格調ある文字組み） */}
               <p className="font-en font-bold text-xs sm:text-sm tracking-[0.22em] text-[#55524B] mb-3 lowercase">
                 meet your best coach!!
               </p>
 
-              <h1 className="font-heading text-3xl sm:text-4xl font-bold text-[#2C2B29] tracking-normal leading-[1.35] mb-3">
+              <h1 className="font-heading text-3xl sm:text-4xl xl:text-5xl font-bold text-[#2C2B29] tracking-normal leading-[1.35] mb-3 lg:mb-4">
                 子どもの本当の
                 <br />
                 「できた！」に出会う
               </h1>
 
-              <p className="text-xs sm:text-sm font-bold text-[#5E5B54] tracking-wider mb-6">
+              <p className="text-xs sm:text-sm lg:text-base font-bold text-[#5E5B54] tracking-wider mb-6">
                 出張個別スポーツ指導マッチングサービス
               </p>
 
-              <div className="space-y-2.5 text-xs sm:text-sm text-[#5E5B54] leading-relaxed max-w-lg mx-auto mb-8 font-normal">
+              <div className="space-y-2.5 text-xs sm:text-sm lg:text-[15px] text-[#5E5B54] leading-relaxed max-w-lg mx-auto lg:mx-0 mb-8 font-normal">
                 <p>
                   子どもには、運動の楽しさに出会って、
                   <br />
@@ -681,7 +720,7 @@ export default function HomePageClient({
                   <span>空き枠を見る（入会金0円）</span>
                 </button>
 
-                <div className="flex flex-wrap items-center justify-center gap-4 text-[10px] font-bold text-[#5E5B54] pt-1">
+                <div className="flex flex-wrap items-center justify-center lg:justify-start gap-4 text-[10px] lg:text-[11px] font-bold text-[#5E5B54] pt-1">
                   <span className="inline-flex items-center gap-1">
                     <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
                     <span>入会金0円</span>
@@ -696,16 +735,20 @@ export default function HomePageClient({
                   </span>
                 </div>
               </div>
+              </div>
             </section>
+
+            {/* 共通Navbar/Footerの /#coaches リンク切れ防止：公開コーチ0件時も高さ0のアンカーを置く */}
+            {!hasBookableCoaches && <div id="coaches" aria-hidden="true" />}
 
             {/* ==================== 3. 直近で予約できるコーチ例 ==================== */}
             {hasBookableCoaches && (
-            <section id="coaches" className="px-4 sm:px-6 py-14 max-w-xl mx-auto border-t border-[#EADBCC]/60">
+            <section id="coaches" className="px-4 sm:px-6 py-14 max-w-xl mx-auto border-t border-[#EADBCC]/60 lg:max-w-4xl lg:py-20">
               <div className="text-center space-y-2 mb-6">
                 <span className="inline-block text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
                   Live Coaches
                 </span>
-                <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
+                <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29]">
                   直近で予約できるコーチ
                 </h2>
                 <p className="text-xs text-[#5E5B54]">
@@ -740,10 +783,10 @@ export default function HomePageClient({
               <div
                 id="coach-card-preview"
                 style={{ opacity: cardOpacity }}
-                className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EADBCC] shadow-xs space-y-4 transition-opacity duration-150"
+                className="bg-white rounded-3xl p-5 sm:p-6 lg:p-8 border border-[#EADBCC] shadow-xs space-y-4 transition-opacity duration-150 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-x-8 lg:gap-y-5 lg:items-start"
               >
                 {/* 上段ステータス ＆ 料金 */}
-                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EADBCC]/70 pb-3.5">
+                <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#EADBCC]/70 pb-3.5 lg:col-span-2">
                   <div className="flex items-center gap-2">
                     <span
                       id="coach-status"
@@ -911,12 +954,12 @@ export default function HomePageClient({
 
             {/* ==================== 4. 課題提起セクション ==================== */}
             <section id="about" className="py-16 bg-white border-t border-[#EADBCC]/60">
-              <div className="max-w-xl mx-auto px-4 sm:px-6 space-y-6">
+              <div className="max-w-xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-6 lg:space-y-10">
                 <div className="text-center space-y-2">
                   <span className="text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
                     For Parents
                   </span>
-                  <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
+                  <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29]">
                     こんな「モヤモヤ」ありませんか？
                   </h2>
                   <p className="text-xs text-[#5E5B54]">
@@ -924,7 +967,7 @@ export default function HomePageClient({
                   </p>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-6">
                   {/* ISSUE 01（左テキスト ＋ 右イラスト） */}
                   <div className="bg-[#FDFBF7] rounded-3xl p-5 sm:p-6 border border-[#EADBCC] flex items-center justify-between gap-3 sm:gap-5">
                     <div className="flex-1 min-w-0 space-y-1.5">
@@ -1022,17 +1065,17 @@ export default function HomePageClient({
 
             {/* ==================== 5. 解決メッセージ ==================== */}
             <section className="py-16 bg-[#3E8E84] text-white">
-              <div className="max-w-xl mx-auto px-4 sm:px-6 space-y-6">
+              <div className="max-w-xl lg:max-w-3xl mx-auto px-4 sm:px-6 space-y-6 lg:space-y-8">
                 <div className="text-center space-y-3">
                   <span className="inline-block text-[10px] font-bold tracking-widest uppercase text-[#2C2B29] bg-[#FCE7A2] px-3 py-1 rounded-full font-en">
                     Personal Coaching
                   </span>
-                  <h2 className="font-heading text-xl sm:text-2xl font-bold leading-snug">
+                  <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold leading-snug">
                     上達しない原因は、運動神経ではなく
                     <br />
                     「指導環境」にあります。
                   </h2>
-                  <p className="text-xs sm:text-sm text-white/90 leading-relaxed max-w-md mx-auto">
+                  <p className="text-xs sm:text-sm lg:text-base text-white/90 leading-relaxed max-w-md lg:max-w-xl mx-auto">
                     子どもが逆上がりや息継ぎでつまずく理由は、「腕の引き方」「目線の位置」「重心の乗せ方」など、ほんの小さなボタンの掛け違いです。
                   </p>
                 </div>
@@ -1085,12 +1128,12 @@ export default function HomePageClient({
               id="features"
               className="py-16 bg-[#FDFBF7] border-b border-[#EADBCC]/60"
             >
-              <div className="max-w-xl mx-auto px-4 sm:px-6 space-y-6">
+              <div className="max-w-xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-6 lg:space-y-10">
                 <div className="text-center space-y-2">
                   <span className="text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
                     Features
                   </span>
-                  <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
+                  <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29]">
                     キッズコーチナビが選ばれる3つの理由
                   </h2>
                   <p className="text-xs text-[#5E5B54]">
@@ -1098,9 +1141,9 @@ export default function HomePageClient({
                   </p>
                 </div>
 
-                <div className="space-y-4">
+                <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-6">
                   {/* REASON 01 */}
-                  <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EADBCC] shadow-xs flex items-center justify-between gap-3 sm:gap-5">
+                  <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EADBCC] shadow-xs flex items-center justify-between gap-3 sm:gap-5 lg:flex-col-reverse lg:items-stretch lg:justify-end lg:p-7">
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="font-en text-[10px] font-extrabold tracking-widest text-[#E3644F] uppercase">
@@ -1127,7 +1170,7 @@ export default function HomePageClient({
                         </span>
                       </div>
                     </div>
-                    <div className="relative w-28 h-28 sm:w-36 sm:h-36 shrink-0 flex items-center justify-center">
+                    <div className="relative w-28 h-28 sm:w-36 sm:h-36 lg:w-40 lg:h-40 lg:self-center shrink-0 flex items-center justify-center">
                       <div className="absolute inset-2 rounded-full bg-[#FCE7A2]/75" />
                       <img
                         src="/images/kids-coach/feature-01.png"
@@ -1138,7 +1181,7 @@ export default function HomePageClient({
                   </div>
 
                   {/* REASON 02 */}
-                  <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EADBCC] shadow-xs flex flex-row-reverse items-center justify-between gap-3 sm:gap-5">
+                  <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EADBCC] shadow-xs flex flex-row-reverse items-center justify-between gap-3 sm:gap-5 lg:flex-col-reverse lg:items-stretch lg:justify-end lg:p-7">
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="font-en text-[10px] font-extrabold tracking-widest text-[#3E8E84] uppercase">
@@ -1165,7 +1208,7 @@ export default function HomePageClient({
                         </span>
                       </div>
                     </div>
-                    <div className="relative w-28 h-28 sm:w-36 sm:h-36 shrink-0 flex items-center justify-center">
+                    <div className="relative w-28 h-28 sm:w-36 sm:h-36 lg:w-40 lg:h-40 lg:self-center shrink-0 flex items-center justify-center">
                       <div className="absolute inset-2 rounded-[28px] -rotate-6 bg-[#D2E7DF]/75" />
                       <img
                         src="/images/kids-coach/feature-02-park.png"
@@ -1176,7 +1219,7 @@ export default function HomePageClient({
                   </div>
 
                   {/* REASON 03 */}
-                  <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EADBCC] shadow-xs flex items-center justify-between gap-3 sm:gap-5">
+                  <div className="bg-white rounded-3xl p-5 sm:p-6 border border-[#EADBCC] shadow-xs flex items-center justify-between gap-3 sm:gap-5 lg:flex-col-reverse lg:items-stretch lg:justify-end lg:p-7">
                     <div className="flex-1 min-w-0 space-y-2">
                       <div className="flex items-center gap-2">
                         <span className="font-en text-[10px] font-extrabold tracking-widest text-[#E3644F] uppercase">
@@ -1203,7 +1246,7 @@ export default function HomePageClient({
                         </span>
                       </div>
                     </div>
-                    <div className="relative w-24 h-32 sm:w-32 sm:h-36 shrink-0 flex items-center justify-center">
+                    <div className="relative w-24 h-32 sm:w-32 sm:h-36 lg:w-36 lg:h-40 lg:self-center shrink-0 flex items-center justify-center">
                       <div className="absolute inset-x-0 inset-y-2 rounded-full bg-[#88C8D8]/30" />
                       <img
                         src="/images/kids-coach/feature-03.png"
@@ -1221,12 +1264,12 @@ export default function HomePageClient({
               id="voices"
               className="py-16 bg-white border-b border-[#EADBCC]/60"
             >
-              <div id="cases" className="max-w-xl mx-auto px-4 sm:px-6 space-y-6">
+              <div id="cases" className="max-w-xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-6 lg:space-y-8">
                 <div className="text-center space-y-2">
                   <span className="text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
                     Lesson Model
                   </span>
-                  <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
+                  <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29]">
                     お悩み別・60分レッスンイメージ
                   </h2>
                   <p className="text-xs text-[#5E5B54] leading-relaxed">
@@ -1235,7 +1278,7 @@ export default function HomePageClient({
                 </div>
 
                 {/* コーチ品質・審査基準（パターンA：運営の審査・透明性） */}
-                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 lg:gap-4 lg:max-w-3xl lg:mx-auto">
                   {(
                     [
                       {
@@ -1315,7 +1358,7 @@ export default function HomePageClient({
                 </div>
 
                 {/* モデルケース一覧（お悩み → 目指すゴール） */}
-                <div className="space-y-4">
+                <div className="space-y-4 lg:space-y-0 lg:grid lg:grid-cols-3 lg:gap-6 lg:items-start">
                   {LESSON_MODELS.filter(
                     (item) => voiceFilter === 'all' || item.sportKey === voiceFilter
                   ).map((item) => {
@@ -1416,12 +1459,12 @@ export default function HomePageClient({
               id="price"
               className="py-16 bg-[#FDFBF7] border-b border-[#EADBCC]/60"
             >
-              <div id="pricing" className="max-w-xl mx-auto px-4 sm:px-6 space-y-8">
-                <div className="text-center space-y-2">
+              <div id="pricing" className="max-w-xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-10 space-y-8 lg:space-y-0 lg:grid lg:grid-cols-2 lg:gap-x-10 lg:gap-y-10 lg:items-start">
+                <div className="text-center space-y-2 lg:col-span-2">
                   <span className="text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
                     Pricing & Flow
                   </span>
-                  <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
+                  <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29]">
                     明朗な都度払い ＆ かんたん3ステップ
                   </h2>
                   <p className="text-xs text-[#5E5B54] leading-relaxed">
@@ -1573,12 +1616,12 @@ export default function HomePageClient({
               id="faq"
               className="py-16 bg-white border-b border-[#EADBCC]/60"
             >
-              <div className="max-w-xl mx-auto px-4 sm:px-6 space-y-6">
+              <div className="max-w-xl lg:max-w-3xl mx-auto px-4 sm:px-6 space-y-6">
                 <div className="text-center space-y-2">
                   <span className="text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
                     FAQ
                   </span>
-                  <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
+                  <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29]">
                     よくあるご質問
                   </h2>
                   <p className="text-xs text-[#5E5B54] leading-relaxed">
@@ -1654,13 +1697,13 @@ export default function HomePageClient({
 
             {/* ==================== 10. 最終CTA ==================== */}
             <section className="py-16 bg-[#FDFBF7] text-center">
-              <div className="max-w-xl mx-auto px-6 space-y-5">
-                <h2 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29] leading-snug">
+              <div className="max-w-xl lg:max-w-2xl mx-auto px-6 space-y-5">
+                <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29] leading-snug">
                   「できた！」の笑顔は、
                   <br />
                   たった60分のきっかけから。
                 </h2>
-                <p className="text-xs text-[#5E5B54] leading-relaxed">
+                <p className="text-xs lg:text-sm text-[#5E5B54] leading-relaxed">
                   まずはご自宅の近くでどんなコーチが出品されているか、空き状況をチェックしてみてください。
                 </p>
                 <div className="pt-2">
@@ -1692,7 +1735,7 @@ export default function HomePageClient({
 
           {/* ==================== 11. Footer ==================== */}
           <footer className="bg-[#2C2B29] text-white/75 py-10 text-xs">
-            <div className="max-w-xl mx-auto px-6 space-y-4 text-center">
+            <div className="max-w-xl mx-auto px-6 space-y-4 text-center lg:max-w-6xl lg:px-10 lg:space-y-0 lg:flex lg:flex-wrap lg:items-center lg:justify-between lg:gap-y-5 lg:text-left">
               <div>
                 <p className="font-heading font-bold text-white text-sm">
                   キッズコーチナビ（Kids Coach Navi）
@@ -1701,7 +1744,7 @@ export default function HomePageClient({
                   運営事業者：SWIM PARTNERS
                 </p>
               </div>
-              <div className="flex flex-wrap justify-center gap-4 text-white/70 text-[11px]">
+              <div className="flex flex-wrap justify-center gap-4 lg:gap-6 text-white/70 text-[11px] lg:text-xs">
                 <Link href="/faq" className="hover:text-white transition-colors">
                   よくある質問
                 </Link>
@@ -1717,8 +1760,18 @@ export default function HomePageClient({
                 <Link href="/tokushoho" className="hover:text-white transition-colors">
                   特定商取引法
                 </Link>
+                {/* PC（lg以上）のみ：ヘッダーから外したコーチ向け・予約管理リンク */}
+                <Link href="/chat" className="hidden lg:inline hover:text-white transition-colors">
+                  チャット・予約管理
+                </Link>
+                <Link href="/coach/onboarding" className="hidden lg:inline hover:text-white transition-colors">
+                  コーチ新規登録
+                </Link>
+                <Link href="/coach/dashboard" className="hidden lg:inline hover:text-white transition-colors">
+                  コーチ管理画面
+                </Link>
               </div>
-              <p className="text-white/40 text-[10px] pt-2 font-en">
+              <p className="text-white/40 text-[10px] pt-2 font-en lg:basis-full lg:pt-5 lg:border-t lg:border-white/10">
                 © 2026 SWIM PARTNERS. All rights reserved.
               </p>
             </div>

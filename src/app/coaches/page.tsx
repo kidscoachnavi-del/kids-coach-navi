@@ -16,7 +16,7 @@ const SITE_URL =
   process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
 
 const PAGE_TITLE =
-  'コーチ一覧・本人確認済みスポーツコーチ | キッズコーチナビ by SWIM PARTNERS';
+  'コーチ一覧・本人確認済みスポーツコーチ | キッズコーチナビ';
 const PAGE_DESCRIPTION =
   'キッズコーチナビに登録されている本人確認・事前審査済みのスポーツコーチ一覧。かけっこ・陸上、学校体育、水泳のマンツーマン出張指導に対応しています。';
 
@@ -65,7 +65,8 @@ export default async function CoachesIndexPage() {
       <KidsCoachNavbar />
 
       <main className="flex-1 py-8 md:py-12">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
+        {/* PC（xl以上）でカード3列を並べられるよう表示幅を拡張 */}
+        <div className="max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           {/* パンくずリスト */}
           <nav className="flex items-center gap-1.5 text-xs text-[#5E5B54] overflow-x-auto whitespace-nowrap font-bold">
             <Link href="/" className="hover:text-[#E3644F] transition-colors">
@@ -137,7 +138,7 @@ export default async function CoachesIndexPage() {
                   />
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                   {coaches.map((coach) => (
                     <CoachCard
                       key={coach.id}

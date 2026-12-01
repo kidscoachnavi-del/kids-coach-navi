@@ -229,7 +229,9 @@ export default function BookingCalendarSection({
       </div>
 
       {/* 日付選択（リスト / 月カレンダー切替対応） */}
-      <div className="mb-6">
+      {/* PC（lg以上）：左に日付選択、右に時間・枠選択を横並び表示 */}
+      <div className="lg:grid lg:grid-cols-2 lg:gap-8 lg:items-start">
+      <div className="mb-6 lg:mb-0">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <label className="text-xs font-bold text-[#2C2B29]">
             STEP 1. 受講希望日を選択
@@ -274,12 +276,13 @@ export default function BookingCalendarSection({
 
         {viewMode === 'list' ? (
           <div>
-            <div className="flex items-center justify-end mb-1">
+            <div className="flex items-center justify-end mb-1 lg:hidden">
               <span className="text-[11px] text-[#5E5B54]">
                 横スクロールで14日間を表示
               </span>
             </div>
-            <div className="flex items-center gap-2 overflow-x-auto pb-3 pt-2 scrollbar-none -mx-1 px-1">
+            {/* PC（lg以上）は横スクロールせず7列グリッドで14日を一覧表示 */}
+            <div className="flex items-center gap-2 overflow-x-auto pb-3 pt-2 scrollbar-none -mx-1 px-1 lg:grid lg:grid-cols-7 lg:overflow-visible lg:mx-0 lg:px-0">
               {listDates.map((item, index) => {
                 const isSelected = item.date === selectedDate;
                 const isWeekend = item.dayOfWeek === '土' || item.dayOfWeek === '日';
@@ -290,7 +293,7 @@ export default function BookingCalendarSection({
                     key={item.date}
                     type="button"
                     onClick={() => setSelectedDate(item.date)}
-                    className={`relative flex flex-col items-center justify-center min-w-[76px] py-2.5 px-2 rounded-2xl border transition-all cursor-pointer ${
+                    className={`relative flex flex-col items-center justify-center min-w-[76px] lg:min-w-0 py-2.5 px-2 lg:px-1 rounded-2xl border transition-all cursor-pointer ${
                       isSelected
                         ? 'bg-[#2C2B29] text-white border-[#2C2B29] shadow-xs'
                         : 'bg-[#FDFBF7] border-[#EADBCC] hover:border-[#E3644F] text-[#2C2B29]'
@@ -474,8 +477,10 @@ export default function BookingCalendarSection({
         )}
       </div>
 
+      {/* 右カラム（PC時）：STEP 2・STEP 3 */}
+      <div>
       {/* STEP 2. 1コマの受講時間を選択 */}
-      <div className="border-t border-[#EADBCC] pt-5 mb-6">
+      <div className="border-t border-[#EADBCC] pt-5 mb-6 lg:border-t-0 lg:pt-0">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
           <label className="text-xs font-bold text-[#2C2B29]">
             STEP 2. 1コマの時間を選択
@@ -543,7 +548,7 @@ export default function BookingCalendarSection({
         </div>
 
         {currentSlots.length > 0 ? (
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3">
             {currentSlots.map((slot) => {
               const isAvailable = slot.status === 'available';
               const computedEndTime = addMinutesToTime(
@@ -611,6 +616,9 @@ export default function BookingCalendarSection({
             この日の空き枠はありません。別の日程を選択してください。
           </div>
         )}
+      </div>
+
+      </div>
       </div>
 
       {/* 予約手続きモーダル */}

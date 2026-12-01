@@ -63,8 +63,9 @@ export default function KidsCoachFooter({
       {/* フッター */}
       <footer className="bg-[#2C2B29] text-[#FDFBF7] py-12 border-t border-[#EADBCC]">
         <div className="max-w-5xl mx-auto px-4 sm:px-6">
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-8 pb-8 border-b border-white/15">
-            <div>
+          {/* md以上：左にブランド、右にリンクのグリッドを上揃えで配置（スマホは従来どおり縦積み） */}
+          <div className="flex flex-col md:flex-row justify-between items-start gap-8 lg:gap-12 pb-8 border-b border-white/15">
+            <div className="md:max-w-xs md:shrink-0">
               <div className="flex items-center gap-2.5 mb-2">
                 <div className="relative w-6 h-8 shrink-0">
                   <div className="absolute inset-0 bg-[#F7D668] rounded-xs rotate-12" />
@@ -81,7 +82,8 @@ export default function KidsCoachFooter({
               </p>
             </div>
 
-            <div className="flex flex-wrap gap-6 text-xs font-bold text-white/80">
+            {/* スマホ：従来の折り返し横並び ／ md：2列グリッド ／ lg以上：3列グリッドで整列 */}
+            <div className="flex flex-wrap gap-6 md:grid md:grid-cols-2 lg:grid-cols-3 md:gap-x-10 md:gap-y-3 text-xs font-bold text-white/80 md:whitespace-nowrap">
               <Link href="/#about" className="hover:text-[#F7D668] transition-colors">
                 選ばれる理由
               </Link>

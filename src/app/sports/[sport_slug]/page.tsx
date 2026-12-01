@@ -30,13 +30,13 @@ export async function generateMetadata({
 
   if (!category) {
     return {
-      title: '種目が見つかりません | キッズコーチナビ by SWIM PARTNERS',
+      title: '種目が見つかりません | キッズコーチナビ',
     };
   }
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
-  const title = `子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ by SWIM PARTNERS`;
-  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に本人確認済みコーチが出張指導。運営：SWIM PARTNERS。`;
+  const title = `子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ`;
+  const description = `${category.name}のマンツーマン指導・出張個人レッスン。${category.shortDesc}。入会金・月会費なしの都度払いで、東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）を中心に認定コーチが出張指導。運営：SWIM PARTNERS。`;
 
   return {
     title,
@@ -108,7 +108,7 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
       <KidsCoachNavbar />
 
       <main className="flex-1 py-8 md:py-12">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
+        <div className="max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           {/* パンくずリスト */}
           <nav className="flex items-center gap-1.5 text-xs text-[#5E5B54] overflow-x-auto whitespace-nowrap font-bold">
             <Link href="/" className="hover:text-[#E3644F] transition-colors">
@@ -240,7 +240,7 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
                   />
                 </div>
               ) : (
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-6">
                   {coaches.map((coach) => (
                     <CoachCard
                       key={coach.id}

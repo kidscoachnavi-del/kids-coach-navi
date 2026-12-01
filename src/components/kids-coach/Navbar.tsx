@@ -37,7 +37,7 @@ export default function KidsCoachNavbar() {
   return (
     <header className="sticky top-0 z-40 bg-[#FDFBF7]/95 backdrop-blur-md border-b border-[#EADBCC]">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 sm:h-20 flex items-center justify-between gap-3">
-        {/* ブランドロゴ（幾何学カードアイコン ＋ Kids Coach Navi by SWIM PARTNERS） */}
+        {/* ブランドロゴ（幾何学カードアイコン ＋ Kids Coach Navi） */}
         <Link href="/" className="flex items-center gap-2.5 sm:gap-3 group shrink-0 min-w-0">
           <div className="relative w-7 h-9 shrink-0">
             <div className="absolute inset-0 bg-[#F7D668] rounded-md rotate-12 group-hover:rotate-6 transition-transform" />
@@ -50,13 +50,13 @@ export default function KidsCoachNavbar() {
               Kids Coach Navi
             </span>
             <span className="text-[10px] xl:text-xs text-[#5E5B54] font-bold tracking-wider block mt-0.5 whitespace-nowrap">
-              キッズコーチナビ by SWIM PARTNERS
+              キッズコーチナビ
             </span>
           </div>
         </Link>
 
-        {/* PCナビゲーション（lg以上で1行横並び・折り返し禁止） */}
-        <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-xs xl:text-sm font-bold text-[#2C2B29]">
+        {/* PCナビゲーション（lg以上で1行横並び・折り返し禁止・縮小によるリンク重なり防止） */}
+        <nav className="hidden lg:flex shrink-0 items-center gap-4 xl:gap-6 text-xs xl:text-sm font-bold text-[#2C2B29]">
           {NAV_LINKS.map((item) => {
             const toneClass =
               item.tone === 'accent'

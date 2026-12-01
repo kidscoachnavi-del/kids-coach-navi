@@ -374,8 +374,8 @@ export const SPORT_VISUALS: Record<string, SportVisualAsset> = {
     shapeClass: 'rounded-[32px] -rotate-6 bg-[#D2E7DF]/75',
   },
   swimming: {
-    src: '/images/kids-coach/hero-trio.png',
-    alt: '水泳・かけっこ・鉄棒の出張スポーツ指導イラスト',
+    src: '/images/kids-coach/sport-swimming.png',
+    alt: '水泳・クロール指導のイラスト',
     shapeClass: 'rounded-full bg-[#88C8D8]/30',
   },
 };

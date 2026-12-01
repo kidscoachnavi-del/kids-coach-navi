@@ -65,7 +65,7 @@ export default function CoachRecruitPage() {
         <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
             {/* ヘッダー */}
             <header className="sticky top-0 z-20 border-b border-[#E6E1D8] bg-[#FAF8F5]/95 backdrop-blur-sm">
-                <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 py-3.5">
+                <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
                     <Link
                         href="https://kids-coach-navi.com/"
                         className="flex flex-col min-w-0"
@@ -74,7 +74,7 @@ export default function CoachRecruitPage() {
                             Kids Coach Navi
                         </span>
                         <span className="text-[10px] font-medium tracking-wider text-[#0D9488]">
-                            by SWIM PARTNERS
+                            キッズコーチナビ
                         </span>
                     </Link>
 
@@ -101,7 +101,7 @@ export default function CoachRecruitPage() {
                         </span>
                     </div>
 
-                    <h1 className="text-2xl sm:text-4xl font-extrabold tracking-tight text-[#1C1917] leading-snug">
+                    <h1 className="text-2xl sm:text-4xl lg:text-5xl font-extrabold tracking-tight text-[#1C1917] leading-snug">
                         あなたの指導スキルを、
                         <br />
                         子どもたちの「できた！」へ。
@@ -127,7 +127,7 @@ export default function CoachRecruitPage() {
                 </div>
             </section>
 
-            <main className="mx-auto max-w-4xl px-4 py-12 sm:py-16 space-y-14">
+            <main className="mx-auto max-w-4xl lg:max-w-5xl px-4 sm:px-6 py-12 sm:py-16 space-y-14">
                 {/* 選ばれる3つの理由 */}
                 <section className="space-y-6">
                     <div className="text-center space-y-2">

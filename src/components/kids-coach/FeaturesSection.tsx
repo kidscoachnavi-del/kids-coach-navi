@@ -108,7 +108,7 @@ export default function FeaturesSection() {
                     <span>{item.fact}</span>
                   </div>
                   <span className="font-mono text-[10px] tracking-[0.16em] text-slate-400 uppercase">
-                    SWIM PARTNERS STANDARD
+                    KIDS COACH NAVI STANDARD
                   </span>
                 </div>
               </div>
