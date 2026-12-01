@@ -62,7 +62,7 @@ export default function SportsIndexPage() {
       <KidsCoachNavbar />
 
       <main className="flex-1 py-8 md:py-12">
-        <div className="max-w-5xl mx-auto px-4 sm:px-6 space-y-10">
+        <div className="max-w-5xl xl:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
           {/* パンくずリスト */}
           <nav className="flex items-center gap-1.5 text-xs text-[#5E5B54] overflow-x-auto whitespace-nowrap font-bold">
             <Link href="/" className="hover:text-[#E3644F] transition-colors">

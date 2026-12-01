@@ -55,8 +55,8 @@ export default function KidsCoachNavbar() {
           </div>
         </Link>
 
-        {/* PCナビゲーション（lg以上で1行横並び・折り返し禁止） */}
-        <nav className="hidden lg:flex items-center gap-4 xl:gap-6 text-xs xl:text-sm font-bold text-[#2C2B29]">
+        {/* PCナビゲーション（lg以上で1行横並び・折り返し禁止・縮小によるリンク重なり防止） */}
+        <nav className="hidden lg:flex shrink-0 items-center gap-4 xl:gap-6 text-xs xl:text-sm font-bold text-[#2C2B29]">
           {NAV_LINKS.map((item) => {
             const toneClass =
               item.tone === 'accent'

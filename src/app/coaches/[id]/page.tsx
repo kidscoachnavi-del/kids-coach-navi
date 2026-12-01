@@ -103,7 +103,8 @@ export default async function CoachDetailPage({ params }: CoachPageProps) {
       <KidsCoachNavbar />
 
       <main className="flex-1 py-6 md:py-10">
-        <div className="max-w-4xl mx-auto px-4 sm:px-6 space-y-6">
+        {/* PC（lg以上）では予約カレンダーを横並びにするため表示幅を拡張 */}
+        <div className="max-w-4xl lg:max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 space-y-6">
           {/* パンくずリスト */}
           <nav className="flex items-center gap-1.5 text-xs text-[#5E5B54] overflow-x-auto whitespace-nowrap font-bold">
             <Link href="/" className="hover:text-[#E3644F] transition-colors">

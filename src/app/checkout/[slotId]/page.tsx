@@ -386,7 +386,8 @@ export default function CheckoutPage() {
       <KidsCoachNavbar />
 
       <main className="flex-1 py-5 sm:py-8 md:py-12">
-        <div className="max-w-4xl mx-auto px-3.5 sm:px-6">
+        {/* PC（lg以上）は入力フォームと注文サマリーの2カラムにゆとりを持たせるため幅を拡張 */}
+        <div className="max-w-4xl lg:max-w-5xl mx-auto px-3.5 sm:px-6 lg:px-8">
           {isCompleted ? (
             /* 予約・決済完了画面 */
             <div className="bg-white rounded-3xl border border-[#EADBCC] p-5 sm:p-8 md:p-12 shadow-xs text-center max-w-xl mx-auto space-y-5 sm:space-y-6">
