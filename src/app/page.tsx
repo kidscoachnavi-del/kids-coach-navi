@@ -9,7 +9,7 @@ export const dynamic = 'force-dynamic';
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
 
 export const metadata: Metadata = {
-  title: 'キッズコーチナビ by SWIM PARTNERS ｜ 子どもの本当の「できた！」に出会う',
+  title: 'キッズコーチナビ ｜ 子どもの本当の「できた！」に出会う',
   description:
     '子どもには、運動の楽しさに出会って、自信に満ちた笑顔になって欲しい。入会金0円の都度払いで受けられる出張個別スポーツ指導マッチングサービス（世田谷区・目黒区・港区・渋谷区・品川区・新宿区対応）。',
   keywords: [
@@ -27,8 +27,8 @@ export const metadata: Metadata = {
     type: 'website',
     locale: 'ja_JP',
     url: `${SITE_URL}/`,
-    siteName: 'キッズコーチナビ by SWIM PARTNERS',
-    title: 'キッズコーチナビ by SWIM PARTNERS ｜ 子どもの本当の「できた！」に出会う',
+    siteName: 'キッズコーチナビ',
+    title: 'キッズコーチナビ ｜ 子どもの本当の「できた！」に出会う',
     description:
       'かけっこ・学校体育（逆上がり/跳び箱/縄跳び）・水泳の出張マンツーマン指導。入会金0円・1回都度払いで、本人確認済みコーチが近隣の公園や利用可能施設へ出張します。',
     images: [
@@ -42,7 +42,7 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: 'summary_large_image',
-    title: 'キッズコーチナビ by SWIM PARTNERS ｜ 子どもの本当の「できた！」に出会う',
+    title: 'キッズコーチナビ ｜ 子どもの本当の「できた！」に出会う',
     description:
       '入会金0円・都度払いの子ども向け出張スポーツ個人レッスン。かけっこ・学校体育・水泳に対応。',
     images: ['/og-default.png'],
@@ -56,7 +56,7 @@ export default async function HomePage() {
     {
       '@context': 'https://schema.org',
       '@type': 'Organization',
-      name: 'キッズコーチナビ by SWIM PARTNERS',
+      name: 'キッズコーチナビ',
       url: SITE_URL,
       parentOrganization: {
         '@type': 'Organization',

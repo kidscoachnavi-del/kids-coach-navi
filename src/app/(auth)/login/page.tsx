@@ -45,7 +45,7 @@ function LoginForm() {
                                 Kids Coach Navi
                             </span>
                             <span className="text-[11px] text-[#5E5B54] font-bold tracking-wider block mt-0.5">
-                                キッズコーチナビ by SWIM PARTNERS
+                                キッズコーチナビ
                             </span>
                         </div>
                     </Link>

@@ -74,7 +74,7 @@ export default function CoachRecruitPage() {
                             Kids Coach Navi
                         </span>
                         <span className="text-[10px] font-medium tracking-wider text-[#0D9488]">
-                            by SWIM PARTNERS
+                            キッズコーチナビ
                         </span>
                     </Link>
 

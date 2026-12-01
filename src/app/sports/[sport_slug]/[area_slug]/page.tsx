@@ -32,7 +32,7 @@ export async function generateMetadata({
 
   if (!category || !area) {
     return {
-      title: 'ページが見つかりません | キッズコーチナビ by SWIM PARTNERS',
+      title: 'ページが見つかりません | キッズコーチナビ',
     };
   }
 

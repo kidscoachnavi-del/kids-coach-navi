@@ -31,7 +31,7 @@ export async function generateMetadata({
     };
   }
 
-  const title = `${coach.name} コーチの詳細・予約 | キッズコーチナビ by SWIM PARTNERS`;
+  const title = `${coach.name} コーチの詳細・予約 | キッズコーチナビ`;
   const description = `${coach.name} コーチ（${coach.title}）のマンツーマン出張レッスン予約。${coach.specialties.join('、')}などの得意種目。直近の空き日程から都度払いで予約可能。`;
 
   return {

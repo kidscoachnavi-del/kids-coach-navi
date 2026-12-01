@@ -8,19 +8,19 @@ const SITE_URL =
 
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
-  title: "キッズコーチナビ ｜ Kids Coach Navi by SWIM PARTNERS",
+  title: "キッズコーチナビ ｜ Kids Coach Navi",
   description: "子ども向け出張マンツーマンスポーツ指導プラットフォーム「キッズコーチナビ」",
   manifest: "/manifest.json",
   openGraph: {
     type: "website",
     locale: "ja_JP",
-    siteName: "キッズコーチナビ by SWIM PARTNERS",
+    siteName: "キッズコーチナビ",
     images: [
       {
         url: "/og-default.png",
         width: 1200,
         height: 630,
-        alt: "キッズコーチナビ by SWIM PARTNERS",
+        alt: "キッズコーチナビ",
       },
     ],
   },
