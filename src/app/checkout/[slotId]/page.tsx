@@ -545,7 +545,7 @@ export default function CheckoutPage() {
                     <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                       <span className="inline-flex items-center gap-1.5 text-[11px] text-[#5E5B54] font-bold whitespace-nowrap">
                         <Shield className="w-3.5 h-3.5 text-[#3E8E84] shrink-0" strokeWidth={1.75} />
-                        <span>前日正午まで無料キャンセル可能</span>
+                        <span>前日正午までキャンセル無料</span>
                       </span>
                       <button
                         type="button"
@@ -844,7 +844,7 @@ export default function CheckoutPage() {
                     </button>
                     <div className="flex items-center justify-center gap-1.5 text-[11px] text-[#5E5B54] mt-2.5 font-bold whitespace-nowrap">
                       <Shield className="w-3.5 h-3.5 text-[#3E8E84] shrink-0" strokeWidth={1.75} />
-                      <span>前日正午まで無料キャンセル可能</span>
+                      <span>前日正午までキャンセル無料</span>
                     </div>
                   </div>
                 </form>

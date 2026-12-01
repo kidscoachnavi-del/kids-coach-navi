@@ -1,23 +1,45 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import JsonLd from '@/components/kids-coach/JsonLd';
 import {
     ArrowRight,
     CalendarClock,
     CheckCircle2,
     CreditCard,
+    HelpCircle,
     ShieldCheck,
     Sparkles,
     Users,
+    Wallet,
 } from 'lucide-react';
 
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
 
+const PAGE_TITLE =
+    '水泳・かけっこ・体育のコーチ募集｜週末1コマから副業OK・報酬は売上の75% | キッズコーチナビ';
+const PAGE_DESCRIPTION =
+    'キッズコーチナビの初期パートナーコーチ募集。集客・予約・決済は運営が担い、コーチは指導に集中できます。レッスン料金は自分で設定（1コマ60分 ¥5,000〜）、報酬は売上の75%。週末1コマ・平日夜だけの副業も可能。対応は都内6区（世田谷・目黒・港・渋谷・品川・新宿）、種目は水泳・かけっこ・体育対策。本人確認と運営審査を経てプロフィールを公開します。登録・掲載は無料です。';
+
 export const metadata: Metadata = {
-    title: '初期パートナーコーチ募集 | キッズコーチナビ (Kids Coach Navi)',
-    description:
-        '水泳・かけっこ・体育対策の個別指導マッチング「キッズコーチナビ」の初期パートナーコーチ募集ページ。集客・決済丸投げで週末1コマから指導できます。',
+    title: PAGE_TITLE,
+    description: PAGE_DESCRIPTION,
     alternates: {
         canonical: `${SITE_URL}/coach-recruit`,
+    },
+    openGraph: {
+        type: 'website',
+        locale: 'ja_JP',
+        url: `${SITE_URL}/coach-recruit`,
+        title: PAGE_TITLE,
+        description: PAGE_DESCRIPTION,
+        images: [
+            {
+                url: '/og-default.png',
+                width: 1200,
+                height: 630,
+                alt: PAGE_TITLE,
+            },
+        ],
     },
 };
 
@@ -54,15 +76,84 @@ const TARGET_COACHES = [
 ];
 
 const ONBOARDING_STEPS = [
-    { step: '1', title: '情報登録', desc: 'プロフィール・種目・顔写真を入力（約3分）' },
-    { step: '2', title: '目視審査', desc: '安全・安心のため運営が内容を確認' },
-    { step: '3', title: '審査承認', desc: '承認後、口座・本人確認を連携' },
-    { step: '4', title: '登録完了', desc: '空き枠を公開して指導スタート！' },
+    {
+        step: '1',
+        title: '情報登録',
+        desc: 'プロフィール・種目・対応エリアを入力（約3分）。入力と規約同意で申請番号が発行されます。顔写真と登録時の顔撮影は、スマホ連携や後日提出も可能です',
+    },
+    {
+        step: '2',
+        title: '運営審査',
+        desc: '安全のため、運営が登録内容と顔撮影を確認します。審査結果はメールでお知らせします',
+    },
+    {
+        step: '3',
+        title: '本人確認・口座登録',
+        desc: '承認後、コーチダッシュボードから公的身分証による本人確認と、報酬の振込口座の登録（Stripe）を行います',
+    },
+    {
+        step: '4',
+        title: '公開・指導スタート',
+        desc: '本人確認が完了するとプロフィールが公開されます。空き枠を設定して、レッスンの受付を始めましょう',
+    },
+];
+
+const COACH_FAQS = [
+    {
+        q: '報酬はいくらですか？手数料はかかりますか？',
+        a: 'レッスン料金は1コマ60分 ¥5,000を下限にコーチ自身が設定でき、売上の75%がコーチの報酬です。残りの25%はプラットフォーム手数料で、集客・予約管理・クレジットカード決済・チャット基盤の運営に充てられます。登録料・掲載料・月額費用はかかりません。',
+    },
+    {
+        q: '報酬はいつ、どのように支払われますか？',
+        a: 'レッスン完了後、登録いただいた銀行口座へ運営からお振込みします。将来的にはStripe Connectによる自動送金への移行を予定しています。',
+    },
+    {
+        q: '本業や学業と両立できますか？週末だけでも大丈夫ですか？',
+        a: 'はい。シフトの拘束はなく、空き枠はコーチ自身が設定します。週末1コマだけ、平日の夕方だけといった活動も可能です。対応できる日時だけを公開してください。',
+    },
+    {
+        q: '対応エリアと種目を教えてください。',
+        a: '種目は水泳・かけっこ・体育対策（跳び箱・鉄棒・縄跳び等）の3つです。初期の対応エリアは東京都内の世田谷区・目黒区・港区・渋谷区・品川区・新宿区で、順次拡大予定です。',
+    },
+    {
+        q: 'レッスン場所はどうやって決まりますか？',
+        a: 'かけっこや鉄棒は近くの公園・広場、水泳は個人指導が可能なプール・施設など、対応エリア内で実施できる場所をコーチから提案し、保護者とサイト内チャットで相談して決定します。公営施設など指導が認められていない場所では実施しません。',
+    },
+    {
+        q: '本人確認はどのように行いますか？',
+        a: '登録時に顔写真の登録と、その場でカメラによる顔撮影（なりすまし防止）を行い、運営が目視で審査します。承認後は、コーチダッシュボードから公的身分証による本人確認と振込口座の登録（Stripe）を行っていただきます。本人確認が完了したコーチのみが「本人確認済みコーチ」として公開されます。',
+    },
+    {
+        q: '日本版DBS（こども性暴力防止法）への対応はどうなっていますか？',
+        a: 'キッズコーチナビは、2026年12月25日施行の日本版DBS（こども性暴力防止法）について、民間教育事業者としての政府の認定取得を目指して準備を進めています。あわせて、全コーチを対象に、こども家庭庁の標準動画と確認テストによる研修の実施を予定しています。',
+    },
+    {
+        q: '資格がなくても登録できますか？',
+        a: '資格の有無は登録の必須条件ではありません（保有資格は任意で登録できます）。競技経験・指導経験と本人確認、運営審査をもとに総合的に判断します。ただし、子どもへの指導にあたるため、審査の結果、ご登録をお断りする場合があります。',
+    },
+    {
+        q: '登録にはどのくらい時間がかかりますか？',
+        a: '入力は約3分です。入力と規約同意で申請番号（KCN-C-から始まる番号）が発行され、受付確認メールが届きます。顔写真と顔撮影はメールの専用リンクから後日提出も可能です。運営審査の結果はメールでお知らせします。',
+    },
 ];
 
 export default function CoachRecruitPage() {
+    const faqJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'FAQPage',
+        mainEntity: COACH_FAQS.map((item) => ({
+            '@type': 'Question',
+            name: item.q,
+            acceptedAnswer: {
+                '@type': 'Answer',
+                text: item.a,
+            },
+        })),
+    };
+
     return (
         <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
+            <JsonLd data={faqJsonLd} />
             {/* ヘッダー */}
             <header className="sticky top-0 z-20 border-b border-[#E6E1D8] bg-[#FAF8F5]/95 backdrop-blur-sm">
                 <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
@@ -113,6 +204,8 @@ export default function CoachRecruitPage() {
                         お子さまの成長を願う保護者をつなぐ個別指導サービスです。
                         <br />
                         集客や決済はすべてお任せで、週末1コマから指導できます。
+                        <br />
+                        対応エリアは東京都内の世田谷区・目黒区・港区・渋谷区・品川区・新宿区、種目は水泳・かけっこ・体育対策です。
                     </p>
 
                     <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
@@ -164,6 +257,42 @@ export default function CoachRecruitPage() {
                     </div>
                 </section>
 
+                {/* 報酬と仕組み */}
+                <section className="rounded-2xl border border-[#E6E1D8] bg-white p-6 sm:p-8 shadow-xs space-y-5">
+                    <div className="flex items-start gap-3">
+                        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#0D9488]/10 text-[#0D9488] mt-0.5">
+                            <Wallet className="h-5 w-5 shrink-0" />
+                        </div>
+                        <div className="space-y-1">
+                            <p className="text-[11px] font-bold tracking-[0.18em] text-[#0D9488] uppercase">
+                                REWARD &amp; STRUCTURE
+                            </p>
+                            <h2 className="text-lg sm:text-xl font-extrabold text-[#1C1917]">
+                                報酬は売上の75%。料金設定はコーチ自身で
+                            </h2>
+                        </div>
+                    </div>
+
+                    <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+                        レッスン料金は、1コマ60分 ¥5,000を下限にコーチ自身が設定できます。売上の75%がコーチの報酬、25%がプラットフォーム手数料です。手数料には、集客・予約管理・クレジットカード決済・保護者とのチャット基盤の運営が含まれます。登録料・掲載料・月額費用はかかりません。報酬はレッスン完了後に、登録いただいた銀行口座へ運営からお振込みします。
+                    </p>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
+                        <div className="rounded-xl bg-[#FAF8F5] border border-[#E6E1D8] px-4 py-3 text-center">
+                            <p className="text-[11px] font-bold text-stone-500">コーチ報酬率</p>
+                            <p className="text-lg font-extrabold text-[#0D9488] mt-0.5">売上の75%</p>
+                        </div>
+                        <div className="rounded-xl bg-[#FAF8F5] border border-[#E6E1D8] px-4 py-3 text-center">
+                            <p className="text-[11px] font-bold text-stone-500">レッスン料金設定</p>
+                            <p className="text-lg font-extrabold text-[#1C1917] mt-0.5">¥5,000〜 / 60分</p>
+                        </div>
+                        <div className="rounded-xl bg-[#FAF8F5] border border-[#E6E1D8] px-4 py-3 text-center">
+                            <p className="text-[11px] font-bold text-stone-500">登録料・掲載料・月額</p>
+                            <p className="text-lg font-extrabold text-[#F26B5B] mt-0.5">¥0</p>
+                        </div>
+                    </div>
+                </section>
+
                 {/* こんな方におすすめ */}
                 <section className="rounded-2xl border border-[#E6E1D8] bg-white p-6 sm:p-8 shadow-xs space-y-5">
                     <div className="flex items-center gap-2.5">
@@ -210,6 +339,41 @@ export default function CoachRecruitPage() {
                                 </span>
                                 <h3 className="text-sm font-bold text-[#1C1917]">{s.title}</h3>
                                 <p className="text-xs text-stone-600 leading-relaxed">{s.desc}</p>
+                            </div>
+                        ))}
+                    </div>
+                </section>
+
+                {/* コーチ向けFAQ */}
+                <section id="faq" className="space-y-6">
+                    <div className="text-center space-y-2">
+                        <p className="text-xs font-bold tracking-[0.18em] text-[#0D9488] uppercase">
+                            FAQ FOR COACHES
+                        </p>
+                        <h2 className="text-xl sm:text-2xl font-extrabold text-[#1C1917] inline-flex items-center justify-center gap-2">
+                            <HelpCircle className="h-5 w-5 text-[#F26B5B] shrink-0" />
+                            <span>コーチ登録に関するよくある質問</span>
+                        </h2>
+                    </div>
+
+                    <div className="space-y-3">
+                        {COACH_FAQS.map((item) => (
+                            <div
+                                key={item.q}
+                                className="rounded-2xl border border-[#E6E1D8] bg-white p-5 sm:p-6 shadow-xs space-y-2.5"
+                            >
+                                <h3 className="text-xs sm:text-sm font-bold text-[#1C1917] flex items-start gap-2.5">
+                                    <span className="font-extrabold text-[#F26B5B] shrink-0">
+                                        Q.
+                                    </span>
+                                    <span>{item.q}</span>
+                                </h3>
+                                <p className="text-xs sm:text-sm text-stone-600 leading-relaxed flex items-start gap-2.5">
+                                    <span className="font-extrabold text-[#0D9488] shrink-0">
+                                        A.
+                                    </span>
+                                    <span>{item.a}</span>
+                                </p>
                             </div>
                         ))}
                     </div>

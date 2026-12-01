@@ -92,7 +92,7 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
         targetAreas: Array.isArray(s.target_areas) ? s.target_areas : [],
         price: Number(s.price || 5000),
         durationMinutes: Number(s.duration_minutes || 60),
-        targetAges: s.target_ages || '4〜12歳（年中〜小学生）',
+        targetAges: s.target_ages || '3歳〜高校生（中心は小学生）',
       }));
 
       const minPrice =
@@ -145,7 +145,7 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
         bio,
         achievements: [c.title],
         coachingHistory: ['本人確認・目視審査通過コーチ'],
-        targetAges: primaryService?.targetAges || '4〜12歳（年中〜小学生）',
+        targetAges: primaryService?.targetAges || '3歳〜高校生（中心は小学生）',
         message: '',
         isVerified: true,
         coachingExperienceYears:
