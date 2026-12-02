@@ -3,7 +3,7 @@ import {
   AreaInfo,
   Coach,
   SPORT_CATEGORIES,
-} from '@/data/kids-coach-mock';
+} from '@/data/kids-coach-master';
 
 const SPORT_KEYWORDS: Record<string, string[]> = {
   running: ['running', 'かけっこ', '走り', '陸上', '徒競走', '短距離', 'リレー'],

@@ -3,7 +3,7 @@ import {
   Coach,
   AvailableSlot,
   PublishedCoachService,
-} from '@/data/kids-coach-mock';
+} from '@/data/kids-coach-master';
 import {
   hasSwimmingEvidence,
   mapAreaToSlugs,
@@ -131,9 +131,7 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
         kana: c.display_name,
         initial: c.display_name.slice(0, 1),
         title: c.title,
-        avatar:
-          c.avatar_url ||
-          'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=400&q=80',
+        avatar: c.avatar_url || '',
         rating: reviewCount > 0 ? Number(c.avg_rating || 0) : 0,
         reviewCount,
         hourlyRate: minPrice,

@@ -5,9 +5,8 @@ import Link from 'next/link';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import {
-  loadDemandRequests,
   aggregateDemandTrends,
-  INITIAL_DEMAND_REQUESTS,
+  type DemandRequest,
 } from '@/lib/demand-requests';
 import {
   CoachProfile,
@@ -174,6 +173,9 @@ export default function CoachDashboardClient({
   const [services, setServices] = useState<Service[]>(initialData?.services || []);
   const [slots, setSlots] = useState<ServiceSlot[]>(initialData?.slots || []);
   const [bookings, setBookings] = useState<Booking[]>(initialData?.bookings || []);
+  const [demandRequests, setDemandRequests] = useState<DemandRequest[]>(
+    initialData?.demandRequests || []
+  );
 
   // Stripe Connect連携状態・完了報告送信中ID
   const [isConnectingStripe, setIsConnectingStripe] = useState(false);
@@ -214,6 +216,7 @@ export default function CoachDashboardClient({
       if (Array.isArray(data.services)) setServices(data.services);
       if (Array.isArray(data.slots)) setSlots(data.slots);
       if (Array.isArray(data.bookings)) setBookings(data.bookings);
+      if (Array.isArray(data.demandRequests)) setDemandRequests(data.demandRequests);
     } catch {
       // ignore background refresh error
     }
@@ -273,6 +276,7 @@ export default function CoachDashboardClient({
         }
         if (Array.isArray(data.slots)) setSlots(data.slots);
         if (Array.isArray(data.bookings)) setBookings(data.bookings);
+        if (Array.isArray(data.demandRequests)) setDemandRequests(data.demandRequests);
       } catch {
         setLoadError('通信エラーが発生しました。再読み込みしてください。');
       } finally {
@@ -283,14 +287,8 @@ export default function CoachDashboardClient({
     fetchDashboard();
   }, [hasInitial, refreshDashboardSilently, showToast]);
 
-  // 保護者リクエスト需要ランキング状態
-  const [demandTrends, setDemandTrends] = useState(() =>
-    aggregateDemandTrends(INITIAL_DEMAND_REQUESTS)
-  );
-
-  useEffect(() => {
-    setDemandTrends(aggregateDemandTrends(loadDemandRequests()));
-  }, []);
+  // 保護者リクエスト需要ランキング状態（DB実データのみ）
+  const demandTrends = aggregateDemandTrends(demandRequests);
 
   /** 需要ランキングから新規出品モーダルをプリセットして開く */
   const handleCreateFromDemand = (sportName: string, areaName: string) => {
@@ -676,7 +674,13 @@ export default function CoachDashboardClient({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
                       <span className="text-[10px] sm:text-[11px] font-bold text-[#3E8E84] bg-[#3E8E84]/10 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                        {isCoachApproved ? '審査承認済（プロフィール公開中）' : '運営審査中'}
+                        {isCoachApproved
+                          ? '審査承認済（プロフィール公開中）'
+                          : profile.review_status === 'awaiting_photos'
+                            ? '写真提出待ち'
+                            : profile.review_status === 'rejected'
+                              ? '審査見送り（再申請可能）'
+                              : '運営審査中'}
                       </span>
                       <span
                         className={`text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
@@ -1139,18 +1143,20 @@ export default function CoachDashboardClient({
                   </button>
                 </div>
 
-                {/* 保護者がいま求めている種目・エリア（需要データ連携） */}
-                {demandTrends.length > 0 && (
-                  <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#EADBCC] space-y-2.5">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2C2B29]">
-                        <Sparkles className="w-4 h-4 text-[#E3644F] shrink-0" strokeWidth={1.75} />
-                        <span>保護者がいま探している種目・エリア（リクエスト需要）</span>
-                      </span>
+                {/* 保護者がいま求めている種目・エリア（需要データ連携：実データのみ表示） */}
+                <div className="p-4 rounded-2xl bg-[#FDFBF7] border border-[#EADBCC] space-y-2.5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#2C2B29]">
+                      <Sparkles className="w-4 h-4 text-[#E3644F] shrink-0" strokeWidth={1.75} />
+                      <span>保護者がいま探している種目・エリア（リクエスト需要）</span>
+                    </span>
+                    {demandTrends.length > 0 && (
                       <span className="text-[10px] font-bold text-[#5E5B54]">
                         タップで需要に合わせたレッスンを出品できます
                       </span>
-                    </div>
+                    )}
+                  </div>
+                  {demandTrends.length > 0 ? (
                     <div className="flex flex-wrap gap-2">
                       {demandTrends.slice(0, 4).map((trend) => (
                         <button
@@ -1170,8 +1176,12 @@ export default function CoachDashboardClient({
                         </button>
                       ))}
                     </div>
-                  </div>
-                )}
+                  ) : (
+                    <p className="text-xs text-[#5E5B54]">
+                      現在、保護者からの種目・エリアリクエストはありません。
+                    </p>
+                  )}
+                </div>
 
                 <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
                   {services.map((srv) => (

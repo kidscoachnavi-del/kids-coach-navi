@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { SPORT_CATEGORIES } from '@/data/kids-coach-mock';
+import { SPORT_CATEGORIES } from '@/data/kids-coach-master';
 import { ArrowRight } from 'lucide-react';
 
 export default function CategoryGridSection() {

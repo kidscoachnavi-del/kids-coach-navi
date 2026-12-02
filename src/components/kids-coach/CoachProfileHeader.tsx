@@ -2,7 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
-import { Coach } from '@/data/kids-coach-mock';
+import { Coach } from '@/data/kids-coach-master';
 import { formatCoachQualifications } from '@/lib/kcn-coach-qualifications';
 import {
   MapPin,

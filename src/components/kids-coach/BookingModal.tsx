@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import Link from 'next/link';
-import { Coach, AvailableSlot } from '@/data/kids-coach-mock';
+import { Coach, AvailableSlot } from '@/data/kids-coach-master';
 import {
   Clock,
   ChevronRight,

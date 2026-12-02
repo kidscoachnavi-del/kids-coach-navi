@@ -94,6 +94,7 @@ export async function issueCoachPhotoToken(
   params: {
     purpose: PhotoTokenPurpose;
     coachId?: string | null;
+    applicationId?: string | null;
     applicationNumber?: string | null;
   }
 ): Promise<{ data: IssuedPhotoToken | null; error: { code?: string; message?: string } | null }> {
@@ -107,14 +108,23 @@ export async function issueCoachPhotoToken(
       : QR_HANDOFF_TTL_MS;
   const expiresAt = new Date(Date.now() + ttlMs).toISOString();
 
-  // 分割提出の再申請時は、同一コーチの未使用フォローアップトークンを無効化しておく
-  if (params.purpose === 'application_followup' && params.coachId) {
-    await supabase
-      .from('kcn_coach_photo_tokens')
-      .update({ consumed_at: new Date().toISOString() })
-      .eq('coach_id', params.coachId)
-      .eq('purpose', 'application_followup')
-      .is('consumed_at', null);
+  // 分割提出の再申請時は、同一申請（または同一コーチ）の未使用フォローアップトークンを無効化しておく
+  if (params.purpose === 'application_followup') {
+    if (params.applicationId) {
+      await supabase
+        .from('kcn_coach_photo_tokens')
+        .update({ consumed_at: new Date().toISOString() })
+        .eq('application_id', params.applicationId)
+        .eq('purpose', 'application_followup')
+        .is('consumed_at', null);
+    } else if (params.coachId) {
+      await supabase
+        .from('kcn_coach_photo_tokens')
+        .update({ consumed_at: new Date().toISOString() })
+        .eq('coach_id', params.coachId)
+        .eq('purpose', 'application_followup')
+        .is('consumed_at', null);
+    }
   }
 
   const { data, error } = await supabase
@@ -124,6 +134,7 @@ export async function issueCoachPhotoToken(
       session_secret_hash: sessionSecretHash,
       purpose: params.purpose,
       coach_id: params.coachId ?? null,
+      application_id: params.applicationId ?? null,
       application_number: params.applicationNumber ?? null,
       expires_at: expiresAt,
     })

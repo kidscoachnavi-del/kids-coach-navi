@@ -1,7 +1,7 @@
 import Link from 'next/link';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
-import { SPORT_CATEGORIES } from '@/data/kids-coach-mock';
+import { SPORT_CATEGORIES } from '@/data/kids-coach-master';
 import { Home, ArrowRight, Compass, Users } from 'lucide-react';
 
 export default function NotFound() {

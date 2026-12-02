@@ -7,7 +7,7 @@ import DemandRequestCard from '@/components/kids-coach/DemandRequestCard';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import JsonLd from '@/components/kids-coach/JsonLd';
 import { fetchApprovedCoachesWithSlots } from '@/lib/kcn-coaches';
-import { SPORT_CATEGORIES } from '@/data/kids-coach-mock';
+import { SPORT_CATEGORIES } from '@/data/kids-coach-master';
 import { ChevronRight, ShieldCheck, ArrowRight } from 'lucide-react';
 
 export const dynamic = 'force-dynamic';

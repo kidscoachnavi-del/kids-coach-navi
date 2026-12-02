@@ -1,5 +1,5 @@
 import { MetadataRoute } from 'next';
-import { SPORT_CATEGORIES, AREA_LIST } from '@/data/kids-coach-mock';
+import { SPORT_CATEGORIES, AREA_LIST } from '@/data/kids-coach-master';
 import { fetchApprovedCoachesWithSlots } from '@/lib/kcn-coaches';
 
 const CORE_AREA_SLUGS = ['setagaya', 'meguro', 'minato', 'shibuya', 'shinagawa', 'shinjuku'];

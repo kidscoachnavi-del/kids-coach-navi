@@ -3,7 +3,7 @@
 import React from 'react';
 import Link from 'next/link';
 import { MapPin, ChevronRight, ShieldCheck, Calendar } from 'lucide-react';
-import { Coach, AvailableSlot } from '@/data/kids-coach-mock';
+import { Coach, AvailableSlot } from '@/data/kids-coach-master';
 
 interface CoachCardProps {
   coach: Coach;

@@ -7,6 +7,8 @@ import {
   resolveEffectiveConnectStatus,
 } from '@/lib/kcn-stripe-connect';
 import type { CoachProfile, Service, ServiceSlot, Booking } from '@/types/kids-coach-db';
+import type { DemandRequest } from '@/lib/demand-requests';
+import { createSupabaseCoachApplicationDbAdapter } from '@/lib/kcn-coach-applications';
 
 const COACH_PROFILE_COLUMNS =
   'id, display_name, title, avatar_url, bio, stripe_account_id, stripe_payouts_enabled, connect_status, review_status, application_number, avg_rating, total_completed_lessons, created_at';
@@ -19,6 +21,7 @@ export interface CoachDashboardData {
   services: Service[];
   slots: ServiceSlot[];
   bookings: Booking[];
+  demandRequests: DemandRequest[];
 }
 
 async function fetchCoachProfileRow(
@@ -44,6 +47,24 @@ async function fetchCoachProfileRow(
 
   const fallback = await runQuery(COACH_PROFILE_LEGACY_COLUMNS);
   return (fallback.data as CoachProfile | null) || null;
+}
+
+async function fetchDemandRequestsFromDb(
+  admin: ReturnType<typeof createAdminClient>
+): Promise<DemandRequest[]> {
+  const { data: rawDemands } = await admin
+    .from('kcn_demand_requests')
+    .select('id, sport_name, area_name, note, created_at')
+    .order('created_at', { ascending: false })
+    .limit(200);
+
+  return (rawDemands || []).map((d) => ({
+    id: d.id,
+    sportName: d.sport_name || '',
+    areaName: d.area_name || '',
+    note: d.note || undefined,
+    createdAt: d.created_at || '',
+  }));
 }
 
 /**
@@ -87,6 +108,45 @@ export async function resolveAndFetchCoachDashboard(
       } else if (!targetCoach) {
         const latest = await fetchCoachProfileRow(admin, null);
         if (latest) targetCoach = latest;
+      }
+    }
+
+    // 公開プロフィール未作成（審査中・写真待ち・却下）のコーチ本人は kcn_coach_applications から最新申請を表示する
+    if (!targetCoach && (!requestedCoachId || !isAdmin)) {
+      const appDb = createSupabaseCoachApplicationDbAdapter(admin);
+      const latestApp = await appDb.getLatestApplicationByCoachId(user.id);
+      if (latestApp) {
+        const demandRequests = await fetchDemandRequestsFromDb(admin);
+        const pendingProfile: CoachProfile = {
+          id: latestApp.coach_id,
+          display_name: latestApp.display_name,
+          title: latestApp.title,
+          avatar_url: latestApp.avatar_url,
+          bio: latestApp.bio,
+          stripe_account_id: null,
+          stripe_payouts_enabled: false,
+          connect_status: 'not_started',
+          review_status:
+            latestApp.status === 'draft' ? 'pending_review' : latestApp.status,
+          application_number: latestApp.application_number,
+          coaching_experience_years: latestApp.coaching_experience_years,
+          qualifications: latestApp.qualifications,
+          qualification_other: latestApp.qualification_other,
+          avg_rating: 0,
+          total_completed_lessons: 0,
+          created_at: latestApp.created_at,
+        };
+        return {
+          ok: true,
+          isAdmin,
+          data: {
+            profile: pendingProfile,
+            services: [],
+            slots: [],
+            bookings: [],
+            demandRequests,
+          },
+        };
       }
     }
 
@@ -140,24 +200,29 @@ export async function resolveAndFetchCoachDashboard(
     };
 
     const coachId = normalizedProfile.id;
-    const [{ data: rawServices }, { data: rawSlots }, { data: rawBookings }] =
-      await Promise.all([
-        admin
-          .from('kcn_services')
-          .select('*')
-          .eq('coach_id', coachId)
-          .order('created_at', { ascending: false }),
-        admin
-          .from('kcn_service_slots')
-          .select('id, service_id, coach_id, start_time, end_time, is_booked')
-          .eq('coach_id', coachId)
-          .order('start_time', { ascending: true }),
-        admin
-          .from('kcn_bookings')
-          .select('*')
-          .eq('coach_id', coachId)
-          .order('created_at', { ascending: false }),
-      ]);
+    const [
+      { data: rawServices },
+      { data: rawSlots },
+      { data: rawBookings },
+      demandRequests,
+    ] = await Promise.all([
+      admin
+        .from('kcn_services')
+        .select('*')
+        .eq('coach_id', coachId)
+        .order('created_at', { ascending: false }),
+      admin
+        .from('kcn_service_slots')
+        .select('id, service_id, coach_id, start_time, end_time, is_booked')
+        .eq('coach_id', coachId)
+        .order('start_time', { ascending: true }),
+      admin
+        .from('kcn_bookings')
+        .select('*')
+        .eq('coach_id', coachId)
+        .order('created_at', { ascending: false }),
+      fetchDemandRequestsFromDb(admin),
+    ]);
 
     const services = (rawServices || []) as Service[];
     const serviceMap = new Map(services.map((s) => [s.id, s]));
@@ -182,6 +247,7 @@ export async function resolveAndFetchCoachDashboard(
         services,
         slots,
         bookings,
+        demandRequests,
       },
     };
   } catch (err) {
