@@ -30,6 +30,8 @@ export async function GET() {
       { data: services },
       { data: bookings },
       { data: demands },
+      safetyReportsRes,
+      chatRoomsRes,
     ] = await Promise.all([
       admin.from('kcn_users').select('*').order('created_at', { ascending: false }),
       admin
@@ -49,10 +51,23 @@ export async function GET() {
         .from('kcn_demand_requests')
         .select('*')
         .order('created_at', { ascending: false }),
+      admin
+        .from('kcn_safety_reports')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      admin
+        .from('kcn_chat_rooms')
+        .select('id, parent_id, coach_id, is_suspended, suspended_reason, suspended_at'),
     ]);
 
     if (applicationsErr) {
       console.warn('[KCN Admin GET] kcn_coach_applications 取得警告:', applicationsErr.message);
+    }
+    if (safetyReportsRes.error) {
+      console.warn('[KCN Admin GET] kcn_safety_reports 取得警告:', safetyReportsRes.error.message);
+    }
+    if (chatRoomsRes.error) {
+      console.warn('[KCN Admin GET] kcn_chat_rooms 取得警告:', chatRoomsRes.error.message);
     }
 
     const userMap = new Map((users || []).map((u) => [u.id, u]));
@@ -191,6 +206,43 @@ export async function GET() {
       (b) => b.is_manual_payout_target
     ).length;
 
+    const chatRoomsList = (!chatRoomsRes.error && chatRoomsRes.data) || [];
+    const chatRoomMap = new Map(
+      chatRoomsList.map((r) => [r.id, r])
+    );
+
+    const safetyReportsList =
+      (!safetyReportsRes.error && safetyReportsRes.data) || [];
+    const enrichedSafetyReports = safetyReportsList.map((rep) => {
+      const reporterUser = userMap.get(rep.reporter_id);
+      const reporterCoach = coachMap.get(rep.reporter_id);
+      const reportedUser = userMap.get(rep.reported_user_id);
+      const reportedCoach = coachMap.get(rep.reported_user_id);
+      const roomInfo = chatRoomMap.get(rep.room_id);
+
+      return {
+        ...rep,
+        reporter_name:
+          rep.reporter_role === 'coach'
+            ? reporterCoach?.display_name || reporterUser?.name || 'コーチ'
+            : reporterUser?.name || '保護者',
+        reported_user_name:
+          rep.reporter_role === 'coach'
+            ? reportedUser?.name || '保護者'
+            : reportedCoach?.display_name || reportedUser?.name || 'コーチ',
+        room_is_suspended: Boolean(roomInfo?.is_suspended),
+        room_suspended_reason: roomInfo?.suspended_reason || null,
+        room_suspended_at: roomInfo?.suspended_at || null,
+      };
+    });
+
+    const openSafetyReportCount = enrichedSafetyReports.filter(
+      (r) => r.status === 'open' || r.status === 'investigating'
+    ).length;
+    const suspendedRoomCount = chatRoomsList.filter((r) =>
+      Boolean(r.is_suspended)
+    ).length;
+
     return NextResponse.json({
       summary: {
         totalSales,
@@ -206,12 +258,15 @@ export async function GET() {
         failedTransferCount,
         reversalManualRequiredCount,
         manualPayoutCount,
+        openSafetyReportCount,
+        suspendedRoomCount,
       },
       parents,
       coaches: enrichedCoaches,
       applications: enrichedApplications,
       bookings: enrichedBookings,
       demands: demands || [],
+      safetyReports: enrichedSafetyReports,
     });
   } catch (err) {
     console.error('admin kcn GET error:', err);
@@ -238,10 +293,119 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
+    const action = body?.action;
+
+    // 安全通報のステータス更新＆チャットルーム一時停止解除
+    if (action === 'resolve_safety_report') {
+      const reportId =
+        typeof body?.reportId === 'string' ? body.reportId.trim() : '';
+      const status = body?.status;
+      const adminNote =
+        typeof body?.adminNote === 'string' ? body.adminNote.trim() : '';
+      const unsuspendRoom = body?.unsuspendRoom === true;
+
+      if (
+        !reportId ||
+        (status !== 'investigating' &&
+          status !== 'resolved' &&
+          status !== 'dismissed')
+      ) {
+        return NextResponse.json(
+          {
+            error:
+              'reportId と status（investigating / resolved / dismissed）を指定してください。',
+          },
+          { status: 400 }
+        );
+      }
+
+      const admin = createAdminClient();
+      const { data: targetReport, error: lookupErr } = await admin
+        .from('kcn_safety_reports')
+        .select('id, room_id, status')
+        .eq('id', reportId)
+        .maybeSingle();
+
+      if (lookupErr) {
+        console.error('admin resolve_safety_report lookup error:', lookupErr);
+        return NextResponse.json(
+          { error: '通報データの取得に失敗しました。' },
+          { status: 500 }
+        );
+      }
+      if (!targetReport) {
+        return NextResponse.json(
+          { error: '対象の通報が見つかりません。' },
+          { status: 404 }
+        );
+      }
+
+      const nowIso = new Date().toISOString();
+      const isFinalStatus = status === 'resolved' || status === 'dismissed';
+      const { error: updateErr } = await admin
+        .from('kcn_safety_reports')
+        .update({
+          status,
+          admin_note: adminNote || null,
+          resolved_by: isFinalStatus ? auth.userId : null,
+          resolved_at: isFinalStatus ? nowIso : null,
+        })
+        .eq('id', targetReport.id);
+
+      if (updateErr) {
+        console.error('admin resolve_safety_report update error:', updateErr);
+        return NextResponse.json(
+          { error: '通報ステータスの更新に失敗しました。' },
+          { status: 500 }
+        );
+      }
+
+      let roomUnsuspended = false;
+      let remainingOpenReports = 0;
+
+      if (unsuspendRoom) {
+        const { data: remainingReports } = await admin
+          .from('kcn_safety_reports')
+          .select('id')
+          .eq('room_id', targetReport.room_id)
+          .in('status', ['open', 'investigating']);
+
+        remainingOpenReports = (remainingReports || []).length;
+
+        if (remainingOpenReports === 0) {
+          const { error: unsuspendErr } = await admin
+            .from('kcn_chat_rooms')
+            .update({
+              is_suspended: false,
+              suspended_at: null,
+              suspended_reason: null,
+              suspended_report_id: null,
+            })
+            .eq('id', targetReport.room_id);
+
+          if (!unsuspendErr) {
+            roomUnsuspended = true;
+          } else {
+            console.warn(
+              'admin unsuspend room warning:',
+              unsuspendErr.message
+            );
+          }
+        }
+      }
+
+      return NextResponse.json({
+        ok: true,
+        reportId: targetReport.id,
+        status,
+        roomUnsuspended,
+        remainingOpenReports,
+      });
+    }
+
     const applicationId =
       typeof body?.applicationId === 'string' ? body.applicationId.trim() : '';
     const coachId = typeof body?.coachId === 'string' ? body.coachId.trim() : '';
-    const action = body?.action;
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
 
     if ((!applicationId && !coachId) || (action !== 'approve' && action !== 'reject')) {

@@ -3,11 +3,14 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { formatCoachQualifications } from '@/lib/kcn-coach-qualifications';
+import { getSafetyReportCategoryLabel } from '@/lib/kcn-chat-safety';
 import type { CoachApplicationStatus, CoachConnectStatus } from '@/types/kids-coach-db';
 import {
   Users,
   CalendarCheck2,
   ShieldCheck,
+  ShieldAlert,
+  Flag,
   Sparkles,
   Search,
   CheckCircle2,
@@ -22,7 +25,7 @@ import {
   RotateCcw,
 } from 'lucide-react';
 
-type TabKey = 'parents' | 'bookings' | 'coaches' | 'demands';
+type TabKey = 'parents' | 'bookings' | 'coaches' | 'safety_reports' | 'demands';
 type BookingFilterKey = 'all' | 'transfer_failed' | 'reversal_manual' | 'manual_payout';
 
 interface KcnSummary {
@@ -39,6 +42,8 @@ interface KcnSummary {
   failedTransferCount?: number;
   reversalManualRequiredCount?: number;
   manualPayoutCount?: number;
+  openSafetyReportCount?: number;
+  suspendedRoomCount?: number;
 }
 
 interface KcnParent {
@@ -142,6 +147,51 @@ interface KcnDemand {
   contact_email: string | null;
   created_at: string;
 }
+
+type SafetyReportStatus = 'open' | 'investigating' | 'resolved' | 'dismissed';
+
+interface KcnSafetyReport {
+  id: string;
+  room_id: string;
+  booking_id: string | null;
+  reporter_id: string;
+  reporter_role: 'parent' | 'coach';
+  reported_user_id: string;
+  category: string;
+  details: string;
+  status: SafetyReportStatus;
+  admin_note: string | null;
+  resolved_by: string | null;
+  resolved_at: string | null;
+  created_at: string;
+  reporter_name?: string;
+  reported_user_name?: string;
+  room_is_suspended?: boolean;
+  room_suspended_reason?: string | null;
+  room_suspended_at?: string | null;
+}
+
+const SAFETY_REPORT_STATUS_BADGE: Record<
+  SafetyReportStatus,
+  { label: string; className: string }
+> = {
+  open: {
+    label: '未対応（新規通報）',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  investigating: {
+    label: '調査中',
+    className: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  resolved: {
+    label: '対応完了',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  dismissed: {
+    label: '却下・問題なし',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+};
 
 const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   pending: { label: '決済待ち', className: 'bg-amber-50 text-amber-700 border-amber-200' },
@@ -290,6 +340,10 @@ export default function KcnAdminDashboardClient() {
   const [applications, setApplications] = useState<KcnCoachApplication[]>([]);
   const [bookings, setBookings] = useState<KcnBooking[]>([]);
   const [demands, setDemands] = useState<KcnDemand[]>([]);
+  const [safetyReports, setSafetyReports] = useState<KcnSafetyReport[]>([]);
+  const [actingReportId, setActingReportId] = useState<string | null>(null);
+  const [reportAdminNotes, setReportAdminNotes] = useState<Record<string, string>>({});
+  const [safetyReportFilter, setSafetyReportFilter] = useState<'open' | 'all'>('open');
 
   const loadData = async () => {
     setLoading(true);
@@ -308,6 +362,7 @@ export default function KcnAdminDashboardClient() {
       setApplications(data.applications || []);
       setBookings(data.bookings || []);
       setDemands(data.demands || []);
+      setSafetyReports(data.safetyReports || []);
     } catch {
       setErrorMsg('通信エラーが発生しました。');
     } finally {
@@ -591,6 +646,70 @@ export default function KcnAdminDashboardClient() {
     summary.awaitingPhotosCount ??
     applications.filter((a) => a.status === 'awaiting_photos').length;
 
+  const openSafetyReports = useMemo(
+    () =>
+      safetyReports.filter(
+        (r) => r.status === 'open' || r.status === 'investigating'
+      ),
+    [safetyReports]
+  );
+
+  const filteredSafetyReports = useMemo(
+    () => (safetyReportFilter === 'open' ? openSafetyReports : safetyReports),
+    [safetyReportFilter, openSafetyReports, safetyReports]
+  );
+
+  /** 安全通報ステータス更新 ＆ 必要に応じたチャット停止解除 */
+  const handleResolveSafetyReport = async (
+    reportId: string,
+    status: 'investigating' | 'resolved' | 'dismissed',
+    unsuspendRoom: boolean
+  ) => {
+    if (actingReportId) return;
+    setActingReportId(reportId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const target = safetyReports.find((r) => r.id === reportId);
+      const adminNote = (
+        reportAdminNotes[reportId] ??
+        target?.admin_note ??
+        ''
+      ).trim();
+
+      const res = await fetch('/api/admin/kcn', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'resolve_safety_report',
+          reportId,
+          status,
+          adminNote,
+          unsuspendRoom,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setErrorMsg(data?.error || '通報ステータスの更新に失敗しました。');
+        return;
+      }
+      if (unsuspendRoom && data.roomUnsuspended) {
+        setSuccessMsg('通報対応を更新し、チャットルームの一時停止を解除しました。');
+      } else if (unsuspendRoom && data.remainingOpenReports > 0) {
+        setSuccessMsg(
+          `通報ステータスを更新しました（同一ルームに未処理通報が ${data.remainingOpenReports} 件残っているため、チャット停止は維持されています）。`
+        );
+      } else {
+        setSuccessMsg('安全通報の対応ステータスを更新しました。');
+      }
+      await loadData();
+    } catch {
+      setErrorMsg('通信エラーが発生しました。');
+    } finally {
+      setActingReportId(null);
+    }
+  };
+
   return (
     <div className="space-y-6 pb-12 px-4 md:px-0">
       {/* ヘッダー */}
@@ -640,9 +759,36 @@ export default function KcnAdminDashboardClient() {
         </div>
       )}
 
-      {/* 要対応アラート（送金失敗 / Transfer Reversal 要手動対応） */}
-      {(reversalManualBookings.length > 0 || failedTransferBookings.length > 0) && (
+      {/* 要対応アラート（安全通報 / 送金失敗 / Transfer Reversal 要手動対応） */}
+      {(openSafetyReports.length > 0 ||
+        reversalManualBookings.length > 0 ||
+        failedTransferBookings.length > 0) && (
         <div className="space-y-3">
+          {openSafetyReports.length > 0 && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-rose-50 border-2 border-rose-400 space-y-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-rose-800 font-black text-xs sm:text-sm">
+                  <ShieldAlert className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>
+                    【緊急・安全通報】未対応の通報・チャット一時停止が {openSafetyReports.length} 件あります
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('safety_reports');
+                    setSafetyReportFilter('open');
+                  }}
+                  className="text-xs font-bold text-rose-700 underline cursor-pointer"
+                >
+                  安全通報・停止管理を開く
+                </button>
+              </div>
+              <p className="text-[11px] text-rose-800">
+                当事者のチャットルームが一時停止されています。事実確認のうえ、停止解除または対応完了へ更新してください。
+              </p>
+            </div>
+          )}
           {reversalManualBookings.length > 0 && (
             <div className="p-4 sm:p-5 rounded-2xl bg-rose-50 border-2 border-rose-300 space-y-3">
               <div className="flex flex-wrap items-center justify-between gap-2">
@@ -836,6 +982,11 @@ export default function KcnAdminDashboardClient() {
                   ? `コーチ審査・Connect (${summary.pendingReviewCount}件待ち・写真待ち${awaitingPhotosCount}件)`
                   : `コーチ審査・Connect (${summary.pendingReviewCount}件待ち)`,
               icon: ShieldCheck,
+            },
+            {
+              key: 'safety_reports' as TabKey,
+              label: `安全通報・停止管理 (${openSafetyReports.length}件未対応)`,
+              icon: ShieldAlert,
             },
             { key: 'demands' as TabKey, label: `需要リクエスト (${demands.length})`, icon: Sparkles },
           ].map((tab) => {
@@ -1393,6 +1544,169 @@ export default function KcnAdminDashboardClient() {
               })
             )}
           </section>
+        </div>
+      ) : activeTab === 'safety_reports' ? (
+        <div className="space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              {[
+                { key: 'open' as const, label: `未対応・調査中 (${openSafetyReports.length})` },
+                { key: 'all' as const, label: `すべての通報 (${safetyReports.length})` },
+              ].map((f) => (
+                <button
+                  key={f.key}
+                  type="button"
+                  onClick={() => setSafetyReportFilter(f.key)}
+                  className={`px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
+                    safetyReportFilter === f.key
+                      ? 'bg-rose-600 text-white border-rose-600'
+                      : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+                  }`}
+                >
+                  {f.label}
+                </button>
+              ))}
+            </div>
+            <span className="text-[11px] font-bold text-slate-500">
+              一時停止中ルーム数：{summary.suspendedRoomCount ?? 0} 件
+            </span>
+          </div>
+
+          {filteredSafetyReports.length === 0 ? (
+            <div className="bg-white rounded-2xl border border-slate-200 p-10 text-center text-xs text-slate-400">
+              該当する安全通報はありません。
+            </div>
+          ) : (
+            <div className="space-y-3">
+              {filteredSafetyReports.map((rep) => {
+                const statusBadge =
+                  SAFETY_REPORT_STATUS_BADGE[rep.status] ||
+                  SAFETY_REPORT_STATUS_BADGE.open;
+                const isBusy = actingReportId === rep.id;
+                const noteValue =
+                  reportAdminNotes[rep.id] ?? rep.admin_note ?? '';
+
+                return (
+                  <div
+                    key={rep.id}
+                    className={`bg-white rounded-2xl border p-5 shadow-xs space-y-3 ${
+                      rep.status === 'open' || rep.status === 'investigating'
+                        ? 'border-rose-300'
+                        : 'border-slate-200'
+                    }`}
+                  >
+                    <div className="flex flex-wrap items-start justify-between gap-2">
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full border text-[11px] font-bold ${statusBadge.className}`}
+                          >
+                            <Flag className="w-3 h-3" />
+                            <span>{statusBadge.label}</span>
+                          </span>
+                          <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-slate-100 text-slate-700 text-[11px] font-bold">
+                            {getSafetyReportCategoryLabel(rep.category)}
+                          </span>
+                          {rep.room_is_suspended ? (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-rose-600 text-white text-[11px] font-bold">
+                              チャット一時停止中
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
+                              チャット稼働中（解除済）
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs font-bold text-slate-900">
+                          通報者：{rep.reporter_name || rep.reporter_id}（
+                          {rep.reporter_role === 'coach' ? 'コーチ' : '保護者'}） ／ 対象：
+                          {rep.reported_user_name || rep.reported_user_id}
+                        </div>
+                        <div className="text-[11px] text-slate-500 font-mono">
+                          通報ID: {rep.id} ／ ルームID: {rep.room_id}
+                          {rep.booking_id ? ` ／ 予約ID: ${rep.booking_id}` : ''} ／ 受付:{' '}
+                          {new Date(rep.created_at).toLocaleString('ja-JP')}
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="p-3.5 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-800 whitespace-pre-wrap leading-relaxed">
+                      {rep.details}
+                    </div>
+
+                    <div className="space-y-2">
+                      <label
+                        htmlFor={`report-note-${rep.id}`}
+                        className="block text-[11px] font-bold text-slate-600"
+                      >
+                        運営確認メモ（任意）
+                      </label>
+                      <input
+                        id={`report-note-${rep.id}`}
+                        type="text"
+                        value={noteValue}
+                        disabled={isBusy}
+                        onChange={(e) =>
+                          setReportAdminNotes((prev) => ({
+                            ...prev,
+                            [rep.id]: e.target.value,
+                          }))
+                        }
+                        placeholder="確認経緯・指導内容・停止解除判断理由など"
+                        className="w-full h-9 px-3 rounded-xl border border-slate-200 bg-white text-xs text-slate-800 focus:outline-none focus:border-slate-400"
+                      />
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {rep.status === 'open' && (
+                        <button
+                          type="button"
+                          disabled={isBusy}
+                          onClick={() =>
+                            handleResolveSafetyReport(rep.id, 'investigating', false)
+                          }
+                          className="h-8 px-3.5 rounded-full bg-amber-50 border border-amber-300 hover:bg-amber-100 text-amber-800 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                        >
+                          調査中にする
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleResolveSafetyReport(rep.id, 'resolved', true)
+                        }
+                        className="h-8 px-3.5 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>対応完了＋チャット停止解除</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleResolveSafetyReport(rep.id, 'resolved', false)
+                        }
+                        className="h-8 px-3.5 rounded-full bg-white border border-slate-300 hover:border-slate-500 text-slate-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        対応完了（停止維持）
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy}
+                        onClick={() =>
+                          handleResolveSafetyReport(rep.id, 'dismissed', true)
+                        }
+                        className="h-8 px-3.5 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-600 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        却下＋停止解除
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          )}
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-xs">

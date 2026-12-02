@@ -28,6 +28,9 @@ export interface KcnChatRoomRecord {
   coachId: string;
   deletedByRole: 'parent' | 'coach' | null;
   deletedAt: string | null;
+  isSuspended: boolean;
+  suspendedReason: string | null;
+  hasOpenSafetyReport: boolean;
 }
 
 export interface ChatInitialData {
@@ -121,19 +124,45 @@ export async function resolveAndFetchChatData(): Promise<ChatFetchResult> {
       .order('created_at', { ascending: false })
       .limit(100);
 
-    const roomsQuery = db
-      .from('kcn_chat_rooms')
-      .select('id, parent_id, coach_id, deleted_by_role, deleted_at, created_at')
-      .order('created_at', { ascending: false })
-      .limit(100);
+    const buildRoomsQuery = (withSafetyCols: boolean) => {
+      const q = db
+        .from('kcn_chat_rooms')
+        .select(
+          withSafetyCols
+            ? 'id, parent_id, coach_id, deleted_by_role, deleted_at, is_suspended, suspended_reason, created_at'
+            : 'id, parent_id, coach_id, deleted_by_role, deleted_at, created_at'
+        )
+        .order('created_at', { ascending: false })
+        .limit(100);
+      if (!isAdmin) {
+        q.or(`parent_id.eq.${user.id},coach_id.eq.${user.id}`);
+      }
+      return q;
+    };
 
     if (!isAdmin) {
       bookingsQuery.or(`parent_id.eq.${user.id},coach_id.eq.${user.id}`);
-      roomsQuery.or(`parent_id.eq.${user.id},coach_id.eq.${user.id}`);
     }
 
-    const [{ data: rawBookings, error: bookingsError }, { data: rawRooms }] =
-      await Promise.all([bookingsQuery, roomsQuery]);
+    const [{ data: rawBookings, error: bookingsError }, roomsInitialRes] =
+      await Promise.all([bookingsQuery, buildRoomsQuery(true)]);
+
+    let rawRoomsData = roomsInitialRes.data as Array<{
+      id: string;
+      parent_id: string;
+      coach_id: string;
+      deleted_by_role: string | null;
+      deleted_at: string | null;
+      is_suspended?: boolean | null;
+      suspended_reason?: string | null;
+      created_at?: string;
+    }> | null;
+
+    if (roomsInitialRes.error) {
+      // 未マイグレーション環境（is_suspended 等未作成）へのフォールバック
+      const fallbackRes = await buildRoomsQuery(false);
+      rawRoomsData = fallbackRes.data as typeof rawRoomsData;
+    }
 
     if (bookingsError) {
       console.error('resolveAndFetchChatData bookingsError:', bookingsError);
@@ -145,7 +174,7 @@ export async function resolveAndFetchChatData(): Promise<ChatFetchResult> {
     }
 
     const bookingRows = rawBookings || [];
-    const roomRows = rawRooms || [];
+    const roomRows = rawRoomsData || [];
 
     const serviceIds = Array.from(
       new Set(bookingRows.map((b) => b.service_id).filter(Boolean))
@@ -268,6 +297,22 @@ export async function resolveAndFetchChatData(): Promise<ChatFetchResult> {
       }
     }
 
+    let openReportRoomIds = new Set<string>();
+    if (roomIds.length > 0) {
+      const { data: openReports, error: openReportsErr } = await db
+        .from('kcn_safety_reports')
+        .select('room_id')
+        .in('room_id', roomIds)
+        .in('status', ['open', 'investigating']);
+      if (!openReportsErr && openReports) {
+        openReportRoomIds = new Set(
+          openReports
+            .map((r) => (typeof r.room_id === 'string' ? r.room_id : ''))
+            .filter(Boolean)
+        );
+      }
+    }
+
     const roomsMeta: KcnChatRoomRecord[] = roomRows.map((r) => ({
       id: r.id,
       roomKey: `${r.parent_id}__${r.coach_id}`,
@@ -279,6 +324,9 @@ export async function resolveAndFetchChatData(): Promise<ChatFetchResult> {
           ? r.deleted_by_role
           : null,
       deletedAt: r.deleted_at || null,
+      isSuspended: Boolean(r.is_suspended),
+      suspendedReason: r.suspended_reason || null,
+      hasOpenSafetyReport: openReportRoomIds.has(r.id),
     }));
 
     const roomKeyById = new Map(roomsMeta.map((r) => [r.id, r.roomKey]));

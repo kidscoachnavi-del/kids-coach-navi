@@ -207,13 +207,23 @@ export function validateChatMessage(text: string): DisintermediationCheckResult 
     detectedWord = 'メールアドレス';
   }
 
-  // 3. LINE ID / SNSアカウント
-  const lineRegex = /(line\s*id|ライン\s*id|ID\s*[:：]\s*[a-zA-Z0-9._-]{4,}|LINE教えて|ライン交換)/gi;
-  if (lineRegex.test(text)) {
+  // 3. LINE ID / 外部SNS・連絡先交換への誘導
+  const lineRegex =
+    /(line\s*id|ライン\s*id|ID\s*[:：]\s*[a-zA-Z0-9._-]{4,}|LINE教えて|ライン交換|instagram|インスタ|dmして|dmください|dmで|twitter|xのdm|カカオ|kakao|discord|ディスコード|telegram|テレグラム|tiktok|ティックトック|zoom|ズーム|skype|スカイプ|facetime|whatsapp|メッセンジャー|messenger|qrコード|id教えて|連絡先教えて|アカウント教えて)/gi;
+  if (lineRegex.test(masked)) {
     hasViolation = true;
-    reason = '外部SNSやLINEへの誘導が検出されました。トラブル防止および安全管理のため禁止されています。';
+    reason = '外部SNSやLINE等への誘導が検出されました。トラブル防止および安全管理のため禁止されています。';
     masked = masked.replace(lineRegex, '【外部連絡先非表示】');
-    detectedWord = 'LINE・SNS誘導';
+    detectedWord = 'LINE・外部SNS誘導';
+  }
+
+  // メールアドレス以外の SNS ハンドル表記（例: @coach_name）
+  const handleRegex = /(^|\s)(@[a-zA-Z0-9._]{3,})\b/g;
+  if (handleRegex.test(masked)) {
+    hasViolation = true;
+    reason = '外部SNSアカウントIDと思われる表記が検出されました。連絡先交換は禁止されています。';
+    masked = masked.replace(handleRegex, '$1【外部連絡先非表示】');
+    detectedWord = 'SNSアカウント表記';
   }
 
   // 4. 直接取引・直接金銭授受のNGワード
@@ -231,6 +241,37 @@ export function validateChatMessage(text: string): DisintermediationCheckResult 
     }
   }
 
+  // 5. 子ども安全ルール抵触ワード（自宅・車同乗・密室・保護者不在・着替え同行など）
+  const safetyViolationWords = [
+    '自宅に呼',
+    '自宅へ',
+    '家に来て',
+    '家に呼',
+    '家まで送',
+    '車に乗せ',
+    '車で送',
+    '送迎します',
+    '二人きりで',
+    '2人きりで',
+    '保護者なし',
+    '親御さんなし',
+    '親なしで',
+    '秘密に',
+    '内緒で',
+    '着替えを手伝',
+    'トイレについて',
+    '個室で',
+  ];
+  for (const word of safetyViolationWords) {
+    if (masked.includes(word)) {
+      hasViolation = true;
+      reason = `お子さまの安全ルール（保護者同伴・自宅や車内への立ち入り禁止・密室禁止等）に抵触するおそれのある表現（「${word}」）が検出されました。`;
+      detectedWord = word;
+      masked = masked.replaceAll(word, '【安全規約警告ワード】');
+      break;
+    }
+  }
+
   return {
     hasViolation,
     reason,
@@ -239,13 +280,19 @@ export function validateChatMessage(text: string): DisintermediationCheckResult 
   };
 }
 
-// チャット利用可否判定（予約後も利用可能、コーチまたは生徒が削除するまで継続）
+// チャット利用可否判定（削除済またはレッスン終了24時間超過で自動ロック）
 export function isChatActive(
-  _lessonEndTime: string,
+  lessonEndTime: string,
   deletedBy?: 'parent' | 'coach' | null
 ): { isActive: boolean; deletedBy: 'parent' | 'coach' | null } {
   if (deletedBy) {
     return { isActive: false, deletedBy };
+  }
+  if (lessonEndTime) {
+    const endMs = Date.parse(lessonEndTime);
+    if (Number.isFinite(endMs) && endMs + 24 * 60 * 60 * 1000 <= Date.now()) {
+      return { isActive: false, deletedBy: null };
+    }
   }
   return { isActive: true, deletedBy: null };
 }
