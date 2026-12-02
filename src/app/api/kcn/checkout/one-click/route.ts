@@ -1,6 +1,10 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { stripe } from '@/lib/stripe';
+import { stripe, hasStripeSecretKey } from '@/lib/stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  canCoachPublishOrConfirmBooking,
+  createSupabaseConnectDbAdapter,
+} from '@/lib/kcn-stripe-connect';
 
 /**
  * 2回目以降のワンクリック決済API
@@ -9,7 +13,7 @@ import { createAdminClient } from '@/lib/supabase/admin';
  */
 export async function POST(req: NextRequest) {
   if (
-    !process.env.STRIPE_SECRET_KEY ||
+    !hasStripeSecretKey() ||
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.SUPABASE_SERVICE_ROLE_KEY
   ) {
@@ -40,7 +44,9 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = createAdminClient();
-    const [{ data: service }, { data: slot }, { data: parentUser }] =
+    const connectDb = createSupabaseConnectDbAdapter(supabase);
+
+    const [{ data: service }, { data: slot }, { data: parentUser }, coachRecord] =
       await Promise.all([
         supabase
           .from('kcn_services')
@@ -57,7 +63,19 @@ export async function POST(req: NextRequest) {
           .select('id, stripe_customer_id')
           .eq('id', parentId)
           .single(),
+        connectDb.getCoachById(coachId),
       ]);
+
+    // 決定事項1: 予約の確定は担当コーチの review_status='approved' かつ connect_status='active' を条件とする
+    if (!canCoachPublishOrConfirmBooking(coachRecord)) {
+      return NextResponse.json(
+        {
+          error:
+            '担当コーチの本人確認・受取口座連携（Stripe Connect）が完了していないため、現在この枠は予約できません。',
+        },
+        { status: 403 }
+      );
+    }
 
     if (!service || !slot || !parentUser?.stripe_customer_id) {
       return NextResponse.json(
@@ -124,6 +142,7 @@ export async function POST(req: NextRequest) {
       off_session: true,
       confirm: true,
       description: service.title,
+      transfer_group: booking.id,
       metadata: {
         kcn_booking_id: booking.id,
         kcn_slot_id: slot.id,

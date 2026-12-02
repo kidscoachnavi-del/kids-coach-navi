@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { formatCoachQualifications } from '@/lib/kcn-coach-qualifications';
+import type { CoachConnectStatus } from '@/types/kids-coach-db';
 import {
   Users,
   CalendarCheck2,
@@ -18,9 +19,11 @@ import {
   ZoomIn,
   X,
   AlertTriangle,
+  RotateCcw,
 } from 'lucide-react';
 
 type TabKey = 'parents' | 'bookings' | 'coaches' | 'demands';
+type BookingFilterKey = 'all' | 'transfer_failed' | 'reversal_manual' | 'manual_payout';
 
 interface KcnSummary {
   totalSales: number;
@@ -32,6 +35,9 @@ interface KcnSummary {
   pendingReviewCount: number;
   awaitingPhotosCount?: number;
   demandCount: number;
+  failedTransferCount?: number;
+  reversalManualRequiredCount?: number;
+  manualPayoutCount?: number;
 }
 
 interface KcnParent {
@@ -59,6 +65,11 @@ interface KcnCoach {
   review_status: 'awaiting_photos' | 'pending_review' | 'approved' | 'rejected';
   stripe_account_id: string | null;
   stripe_payouts_enabled: boolean;
+  connect_status?: CoachConnectStatus;
+  is_manual_payout_coach?: boolean;
+  failed_transfer_count?: number;
+  reversal_manual_required_count?: number;
+  manual_payout_booking_count?: number;
   application_number?: string | null;
   coaching_experience_years?: string | null;
   qualifications?: string[] | null;
@@ -72,13 +83,28 @@ interface KcnBooking {
   parent_name: string;
   parent_email: string;
   membership_number: string;
+  coach_id: string;
   coach_name: string;
+  coach_stripe_account_id?: string | null;
+  coach_connect_status?: CoachConnectStatus;
   student_name: string;
   student_age: string;
   status: string;
   total_amount: number;
   platform_fee: number;
   coach_payout: number;
+  stripe_payment_intent_id?: string | null;
+  stripe_transfer_id?: string | null;
+  transfer_created_at?: string | null;
+  transfer_error?: string | null;
+  payout_method?: 'stripe_connect' | 'manual_bank' | null;
+  stripe_transfer_reversal_id?: string | null;
+  reversal_manual_required?: boolean;
+  reversal_error?: string | null;
+  stripe_refund_id?: string | null;
+  refunded_at?: string | null;
+  is_transfer_failed?: boolean;
+  is_manual_payout_target?: boolean;
   created_at: string;
 }
 
@@ -96,7 +122,7 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
   confirmed: { label: '予約確定', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   completion_reported: { label: '完了報告済', className: 'bg-sky-50 text-sky-700 border-sky-200' },
   completed: { label: '完了', className: 'bg-slate-100 text-slate-700 border-slate-200' },
-  cancelled: { label: 'キャンセル', className: 'bg-rose-50 text-rose-700 border-rose-200' },
+  cancelled: { label: 'キャンセル・返金済', className: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 
 const REVIEW_BADGE: Record<string, { label: string; className: string }> = {
@@ -104,6 +130,25 @@ const REVIEW_BADGE: Record<string, { label: string; className: string }> = {
   pending_review: { label: '目視審査待ち', className: 'bg-amber-50 text-amber-700 border-amber-200' },
   approved: { label: '承認済（公開中）', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   rejected: { label: '却下', className: 'bg-rose-50 text-rose-700 border-rose-200' },
+};
+
+const CONNECT_BADGE: Record<CoachConnectStatus, { label: string; className: string }> = {
+  not_started: {
+    label: 'Connect: 未登録',
+    className: 'bg-slate-100 text-slate-600 border-slate-200',
+  },
+  onboarding: {
+    label: 'Connect: 手続き中',
+    className: 'bg-amber-50 text-amber-700 border-amber-200',
+  },
+  active: {
+    label: 'Connect: 有効',
+    className: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  restricted: {
+    label: 'Connect: 要対応',
+    className: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
 };
 
 const REVIEW_SORT_ORDER: Record<KcnCoach['review_status'], number> = {
@@ -125,12 +170,27 @@ function canApproveCoach(coach: KcnCoach): boolean {
   );
 }
 
+function getCoachConnectStatus(coach: KcnCoach): CoachConnectStatus {
+  if (!coach.stripe_account_id || !coach.stripe_account_id.trim()) return 'not_started';
+  if (
+    coach.connect_status === 'onboarding' ||
+    coach.connect_status === 'active' ||
+    coach.connect_status === 'restricted'
+  ) {
+    return coach.connect_status;
+  }
+  return coach.stripe_payouts_enabled ? 'active' : 'onboarding';
+}
+
 export default function KcnAdminDashboardClient() {
   const [activeTab, setActiveTab] = useState<TabKey>('parents');
+  const [bookingFilter, setBookingFilter] = useState<BookingFilterKey>('all');
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingCoachId, setUpdatingCoachId] = useState<string | null>(null);
+  const [actingBookingId, setActingBookingId] = useState<string | null>(null);
   const [previewCoach, setPreviewCoach] = useState<KcnCoach | null>(null);
   const [previewOnTop, setPreviewOnTop] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{
@@ -140,10 +200,19 @@ export default function KcnAdminDashboardClient() {
   const [photoCompareChecked, setPhotoCompareChecked] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
 
+  // 返金確認モーダル状態
+  const [refundTarget, setRefundTarget] = useState<KcnBooking | null>(null);
+  const [refundReason, setRefundReason] = useState('');
+
   useEffect(() => {
-    if (!previewCoach && !confirmAction) return;
+    if (!previewCoach && !confirmAction && !refundTarget) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      if (refundTarget && actingBookingId !== refundTarget.id) {
+        setRefundTarget(null);
+        setRefundReason('');
+        return;
+      }
       if (previewCoach && previewOnTop) {
         setPreviewCoach(null);
         setPreviewOnTop(false);
@@ -164,7 +233,7 @@ export default function KcnAdminDashboardClient() {
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewCoach, previewOnTop, confirmAction, updatingCoachId]);
+  }, [previewCoach, previewOnTop, confirmAction, updatingCoachId, refundTarget, actingBookingId]);
 
   const [summary, setSummary] = useState<KcnSummary>({
     totalSales: 0,
@@ -230,6 +299,7 @@ export default function KcnAdminDashboardClient() {
   ): Promise<boolean> => {
     setUpdatingCoachId(coachId);
     setErrorMsg(null);
+    setSuccessMsg(null);
     try {
       const trimmedReason = reason?.trim() || '';
       const res = await fetch('/api/admin/kcn', {
@@ -281,6 +351,141 @@ export default function KcnAdminDashboardClient() {
     }
   };
 
+  /** 送金失敗予約の Stripe Transfer 再実行 */
+  const handleRetryTransfer = async (bookingId: string) => {
+    if (actingBookingId) return;
+    setActingBookingId(bookingId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(
+        `/api/admin/kcn/bookings/${encodeURIComponent(bookingId)}/retry-transfer`,
+        { method: 'POST' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setErrorMsg(data?.error || '送金の再実行に失敗しました。');
+        await loadData();
+        return;
+      }
+      setSuccessMsg(
+        `予約 ${bookingId.slice(0, 8)}... の Stripe Transfer を作成しました（${data.stripeTransferId || '完了'}）。`
+      );
+      await loadData();
+    } catch {
+      setErrorMsg('通信エラーが発生しました。');
+    } finally {
+      setActingBookingId(null);
+    }
+  };
+
+  /** 返金実行（送金前: Refund、送金後: Reversal -> Refund、Reversal失敗時は返金停止＋要手動対応） */
+  const handleExecuteRefund = async () => {
+    if (!refundTarget || actingBookingId) return;
+    const targetId = refundTarget.id;
+    setActingBookingId(targetId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(
+        `/api/admin/kcn/bookings/${encodeURIComponent(targetId)}/refund`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason: refundReason.trim() }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      setRefundTarget(null);
+      setRefundReason('');
+
+      if (!res.ok || !data?.ok) {
+        setErrorMsg(
+          data?.detail
+            ? `${data.error}（詳細: ${data.detail}）`
+            : data?.error || '返金処理に失敗しました。'
+        );
+        await loadData();
+        return;
+      }
+
+      setSuccessMsg(
+        data.mode === 'post_transfer_refund'
+          ? `送金取消（Reversal: ${data.reversalId}）および保護者への返金（${data.refundId}）が完了しました。`
+          : `保護者への返金（${data.refundId}）が完了しました。`
+      );
+      await loadData();
+    } catch {
+      setErrorMsg('通信エラーが発生しました。');
+    } finally {
+      setActingBookingId(null);
+    }
+  };
+
+  /** Reversal 要手動対応フラグの消込 */
+  const handleResolveManualReversal = async (bookingId: string) => {
+    if (actingBookingId) return;
+    if (
+      !window.confirm(
+        'この予約の手動対応（Stripe ダッシュボードでの確認・精算調整）が完了したものとしてアラートを解除しますか？'
+      )
+    ) {
+      return;
+    }
+    setActingBookingId(bookingId);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch(
+        `/api/admin/kcn/bookings/${encodeURIComponent(bookingId)}/refund`,
+        {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'resolve_manual_reversal' }),
+        }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setErrorMsg(data?.error || 'アラート解除に失敗しました。');
+        return;
+      }
+      setSuccessMsg('「要手動対応」アラートを完了として解除しました。');
+      await loadData();
+    } catch {
+      setErrorMsg('通信エラーが発生しました。');
+    } finally {
+      setActingBookingId(null);
+    }
+  };
+
+  const failedTransferBookings = useMemo(
+    () =>
+      bookings.filter(
+        (b) =>
+          b.is_transfer_failed ||
+          Boolean(b.transfer_error && !b.stripe_transfer_id && b.status !== 'cancelled')
+      ),
+    [bookings]
+  );
+
+  const reversalManualBookings = useMemo(
+    () => bookings.filter((b) => Boolean(b.reversal_manual_required)),
+    [bookings]
+  );
+
+  const manualPayoutBookings = useMemo(
+    () =>
+      bookings.filter(
+        (b) =>
+          b.is_manual_payout_target ||
+          ((b.status === 'completed' || b.status === 'completion_reported') &&
+            !b.stripe_transfer_id &&
+            !b.transfer_error &&
+            (b.payout_method === 'manual_bank' || !b.coach_stripe_account_id))
+      ),
+    [bookings]
+  );
+
   const q = searchQuery.trim().toLowerCase();
   const filteredParents = useMemo(() => {
     if (!q) return parents;
@@ -294,15 +499,31 @@ export default function KcnAdminDashboardClient() {
   }, [parents, q]);
 
   const filteredBookings = useMemo(() => {
-    if (!q) return bookings;
-    return bookings.filter(
+    let base = bookings;
+    if (bookingFilter === 'transfer_failed') {
+      base = failedTransferBookings;
+    } else if (bookingFilter === 'reversal_manual') {
+      base = reversalManualBookings;
+    } else if (bookingFilter === 'manual_payout') {
+      base = manualPayoutBookings;
+    }
+    if (!q) return base;
+    return base.filter(
       (b) =>
+        b.id.toLowerCase().includes(q) ||
         b.parent_name.toLowerCase().includes(q) ||
         b.coach_name.toLowerCase().includes(q) ||
         b.service_title.toLowerCase().includes(q) ||
         b.student_name.toLowerCase().includes(q)
     );
-  }, [bookings, q]);
+  }, [
+    bookings,
+    bookingFilter,
+    failedTransferBookings,
+    reversalManualBookings,
+    manualPayoutBookings,
+    q,
+  ]);
 
   const sortedCoaches = useMemo(() => {
     return [...coaches].sort((a, b) => {
@@ -328,7 +549,7 @@ export default function KcnAdminDashboardClient() {
             キッズコーチナビ 顧客・運営管理
           </h1>
           <p className="text-xs sm:text-sm text-slate-500 mt-1">
-            保護者（顧客）データ・予約決済・コーチ目視審査・需要リクエストを一元管理します。
+            保護者（顧客）データ・予約決済・Stripe Connect 自動送金・コーチ目視審査・需要リクエストを一元管理します。
           </p>
         </div>
 
@@ -356,6 +577,144 @@ export default function KcnAdminDashboardClient() {
       {errorMsg && (
         <div className="p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
           {errorMsg}
+        </div>
+      )}
+
+      {successMsg && (
+        <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-bold">
+          {successMsg}
+        </div>
+      )}
+
+      {/* 要対応アラート（送金失敗 / Transfer Reversal 要手動対応） */}
+      {(reversalManualBookings.length > 0 || failedTransferBookings.length > 0) && (
+        <div className="space-y-3">
+          {reversalManualBookings.length > 0 && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-rose-50 border-2 border-rose-300 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-rose-800 font-black text-xs sm:text-sm">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-rose-600" />
+                  <span>
+                    【要手動対応】送金後の返金に伴う Transfer Reversal 失敗（{reversalManualBookings.length}件）
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('bookings');
+                    setBookingFilter('reversal_manual');
+                  }}
+                  className="text-xs font-bold text-rose-700 underline cursor-pointer"
+                >
+                  該当予約を一覧表示
+                </button>
+              </div>
+              <div className="space-y-2">
+                {reversalManualBookings.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-3 rounded-xl bg-white border border-rose-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-slate-900">
+                        予約ID: <span className="font-mono">{b.id}</span> ／ 担当: {b.coach_name} ／ コーチ報酬: ¥{(b.coach_payout || 0).toLocaleString()}
+                      </div>
+                      <div className="text-[11px] text-slate-600">
+                        Transfer ID: <span className="font-mono">{b.stripe_transfer_id || '-'}</span> ／ 状態:{' '}
+                        {b.status === 'cancelled'
+                          ? 'Stripe側で返金済（プラットフォーム一時負担中）'
+                          : '返金停止中（未返金）'}
+                      </div>
+                      {b.reversal_error && (
+                        <div className="text-[11px] text-rose-700 font-medium">
+                          エラー詳細: {b.reversal_error}
+                        </div>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {b.status !== 'cancelled' && !b.stripe_refund_id && (
+                        <button
+                          type="button"
+                          disabled={actingBookingId === b.id}
+                          onClick={() => {
+                            setRefundTarget(b);
+                            setRefundReason('');
+                          }}
+                          className="h-8 px-3 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                        >
+                          <RotateCcw className="w-3 h-3" />
+                          <span>Reversal＋返金を再試行</span>
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={actingBookingId === b.id}
+                        onClick={() => handleResolveManualReversal(b.id)}
+                        className="h-8 px-3 rounded-full bg-white border border-slate-300 hover:border-slate-500 text-slate-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                      >
+                        手動対応済みにする
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {failedTransferBookings.length > 0 && (
+            <div className="p-4 sm:p-5 rounded-2xl bg-amber-50 border-2 border-amber-300 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex items-center gap-2 text-amber-900 font-black text-xs sm:text-sm">
+                  <AlertTriangle className="w-4 h-4 shrink-0 text-amber-600" />
+                  <span>
+                    【送金失敗アラート】自動 Transfer 未完了の予約があります（{failedTransferBookings.length}件）
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setActiveTab('bookings');
+                    setBookingFilter('transfer_failed');
+                  }}
+                  className="text-xs font-bold text-amber-800 underline cursor-pointer"
+                >
+                  送金失敗一覧を表示
+                </button>
+              </div>
+              <div className="space-y-2">
+                {failedTransferBookings.map((b) => (
+                  <div
+                    key={b.id}
+                    className="p-3 rounded-xl bg-white border border-amber-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs"
+                  >
+                    <div className="space-y-0.5">
+                      <div className="font-bold text-slate-900">
+                        予約ID: <span className="font-mono">{b.id}</span> ／ 担当: {b.coach_name} ／ 送金額: ¥{(b.coach_payout || 0).toLocaleString()}
+                      </div>
+                      {b.transfer_error && (
+                        <div className="text-[11px] text-amber-800 font-medium">
+                          失敗理由: {b.transfer_error}
+                        </div>
+                      )}
+                    </div>
+                    <button
+                      type="button"
+                      disabled={actingBookingId === b.id}
+                      onClick={() => handleRetryTransfer(b.id)}
+                      className="h-8 px-3.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1.5 cursor-pointer shrink-0 disabled:opacity-50"
+                    >
+                      {actingBookingId === b.id ? (
+                        <Loader2 className="w-3 h-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="w-3 h-3" />
+                      )}
+                      <span>送金を再実行</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -392,7 +751,7 @@ export default function KcnAdminDashboardClient() {
             {summary.pendingReviewCount} 名
           </p>
           <p className="text-[11px] text-slate-400">
-            写真待ち：{awaitingPhotosCount} 名 ／ 全コーチ：{summary.coachCount} 名
+            写真待ち：{awaitingPhotosCount} 名 ／ 手動振込完了分：{manualPayoutBookings.length} 件
           </p>
         </div>
 
@@ -411,13 +770,17 @@ export default function KcnAdminDashboardClient() {
         <div className="flex flex-wrap gap-2">
           {[
             { key: 'parents' as TabKey, label: `顧客（保護者）(${parents.length})`, icon: Users },
-            { key: 'bookings' as TabKey, label: `予約・決済 (${bookings.length})`, icon: CalendarCheck2 },
+            {
+              key: 'bookings' as TabKey,
+              label: `予約・決済・送金 (${bookings.length})`,
+              icon: CalendarCheck2,
+            },
             {
               key: 'coaches' as TabKey,
               label:
                 awaitingPhotosCount > 0
-                  ? `コーチ審査 (${summary.pendingReviewCount}件待ち・写真待ち${awaitingPhotosCount}件)`
-                  : `コーチ審査 (${summary.pendingReviewCount}件待ち)`,
+                  ? `コーチ審査・Connect (${summary.pendingReviewCount}件待ち・写真待ち${awaitingPhotosCount}件)`
+                  : `コーチ審査・Connect (${summary.pendingReviewCount}件待ち)`,
               icon: ShieldCheck,
             },
             { key: 'demands' as TabKey, label: `需要リクエスト (${demands.length})`, icon: Sparkles },
@@ -449,12 +812,46 @@ export default function KcnAdminDashboardClient() {
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="氏名・メール・会員番号・コーチで検索"
+              placeholder="氏名・メール・予約ID・コーチで検索"
               className="w-full h-9 pl-9 pr-3 rounded-xl border border-slate-200 bg-white text-xs font-medium focus:outline-none focus:border-slate-400"
             />
           </div>
         )}
       </div>
+
+      {/* 予約タブ内フィルター */}
+      {activeTab === 'bookings' && (
+        <div className="flex flex-wrap items-center gap-2">
+          {[
+            { key: 'all' as BookingFilterKey, label: `すべて (${bookings.length})` },
+            {
+              key: 'transfer_failed' as BookingFilterKey,
+              label: `送金失敗 (${failedTransferBookings.length})`,
+            },
+            {
+              key: 'reversal_manual' as BookingFilterKey,
+              label: `Reversal要手動対応 (${reversalManualBookings.length})`,
+            },
+            {
+              key: 'manual_payout' as BookingFilterKey,
+              label: `手動支払い対象 (${manualPayoutBookings.length})`,
+            },
+          ].map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setBookingFilter(f.key)}
+              className={`px-3 py-1.5 rounded-full text-xs font-bold cursor-pointer border transition-colors ${
+                bookingFilter === f.key
+                  ? 'bg-[#3E8E84] text-white border-[#3E8E84]'
+                  : 'bg-white text-slate-600 border-slate-200 hover:bg-slate-50'
+              }`}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
+      )}
 
       {/* メインコンテンツ */}
       {loading ? (
@@ -513,15 +910,16 @@ export default function KcnAdminDashboardClient() {
                 <th className="py-3 px-4">状態</th>
                 <th className="py-3 px-4">保護者 / お子様</th>
                 <th className="py-3 px-4">担当コーチ / レッスン</th>
-                <th className="py-3 px-4">決済額</th>
-                <th className="py-3 px-4">運営25% / コーチ75%</th>
+                <th className="py-3 px-4">決済額 / 配分</th>
+                <th className="py-3 px-4">送金・返金状況</th>
                 <th className="py-3 px-4">申込日時</th>
+                <th className="py-3 px-4">操作</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
               {filteredBookings.length === 0 ? (
                 <tr>
-                  <td colSpan={6} className="py-8 text-center text-slate-400">
+                  <td colSpan={7} className="py-8 text-center text-slate-400">
                     該当する予約データはありません。
                   </td>
                 </tr>
@@ -531,14 +929,24 @@ export default function KcnAdminDashboardClient() {
                     label: b.status,
                     className: 'bg-slate-100 text-slate-700 border-slate-200',
                   };
+                  const canRefund =
+                    Boolean(b.stripe_payment_intent_id) &&
+                    b.status !== 'cancelled' &&
+                    b.status !== 'pending' &&
+                    !b.stripe_refund_id;
+                  const isBusy = actingBookingId === b.id;
+
                   return (
                     <tr key={b.id} className="hover:bg-slate-50/70">
-                      <td className="py-3 px-4">
+                      <td className="py-3 px-4 whitespace-nowrap">
                         <span
                           className={`inline-block px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.className}`}
                         >
                           {badge.label}
                         </span>
+                        <div className="text-[10px] font-mono text-slate-400 mt-1">
+                          {b.id.slice(0, 8)}...
+                        </div>
                       </td>
                       <td className="py-3 px-4">
                         <div className="font-bold text-slate-900">
@@ -555,15 +963,96 @@ export default function KcnAdminDashboardClient() {
                           {b.service_title}
                         </div>
                       </td>
-                      <td className="py-3 px-4 font-bold text-slate-900">
-                        ¥{(b.total_amount || 0).toLocaleString()}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="font-bold text-slate-900">
+                          ¥{(b.total_amount || 0).toLocaleString()}
+                        </div>
+                        <div className="text-[11px] text-slate-500">
+                          手数料 ¥{(b.platform_fee || 0).toLocaleString()} / 報酬 ¥
+                          {(b.coach_payout || 0).toLocaleString()}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-600">
-                        ¥{(b.platform_fee || 0).toLocaleString()} / ¥
-                        {(b.coach_payout || 0).toLocaleString()}
+                      <td className="py-3 px-4">
+                        <div className="space-y-1">
+                          {b.reversal_manual_required && (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold">
+                              Reversal 要手動対応
+                            </span>
+                          )}
+                          {b.stripe_refund_id ? (
+                            <div className="text-[11px] text-rose-700 font-bold">
+                              返金済 ({b.stripe_refund_id})
+                              {b.stripe_transfer_reversal_id && (
+                                <span className="block text-[10px] text-slate-500 font-normal">
+                                  Reversal: {b.stripe_transfer_reversal_id}
+                                </span>
+                              )}
+                            </div>
+                          ) : b.stripe_transfer_id ? (
+                            <div className="text-[11px] text-emerald-700 font-bold">
+                              Stripe送金済
+                              <span className="block font-mono text-[10px] text-slate-500 font-normal">
+                                {b.stripe_transfer_id}
+                              </span>
+                            </div>
+                          ) : b.is_transfer_failed || b.transfer_error ? (
+                            <div className="text-[11px] text-amber-800 font-bold">
+                              送金失敗
+                              <span className="block text-[10px] text-amber-700 font-normal max-w-[200px] truncate">
+                                {b.transfer_error}
+                              </span>
+                            </div>
+                          ) : b.is_manual_payout_target ? (
+                            <span className="inline-block px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                              手動支払い対象（月末締め・翌月10日払）
+                            </span>
+                          ) : (
+                            <span className="text-[11px] text-slate-400">未送金（完了前）</span>
+                          )}
+                        </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-400">
+                      <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
                         {new Date(b.created_at).toLocaleString('ja-JP')}
+                      </td>
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {(b.is_transfer_failed || (b.transfer_error && !b.stripe_transfer_id)) &&
+                            b.status !== 'cancelled' && (
+                              <button
+                                type="button"
+                                disabled={isBusy}
+                                onClick={() => handleRetryTransfer(b.id)}
+                                className="h-7 px-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-white text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                              >
+                                <RefreshCw className="w-3 h-3" />
+                                <span>再送金</span>
+                              </button>
+                            )}
+                          {canRefund && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => {
+                                setRefundTarget(b);
+                                setRefundReason('');
+                              }}
+                              className="h-7 px-2.5 rounded-full bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-[11px] font-bold inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+                            >
+                              <RotateCcw className="w-3 h-3" />
+                              <span>返金</span>
+                            </button>
+                          )}
+                          {b.reversal_manual_required && (
+                            <button
+                              type="button"
+                              disabled={isBusy}
+                              onClick={() => handleResolveManualReversal(b.id)}
+                              className="h-7 px-2.5 rounded-full bg-white border border-slate-300 hover:border-slate-500 text-slate-700 text-[11px] font-bold cursor-pointer disabled:opacity-50"
+                            >
+                              要対応解除
+                            </button>
+                          )}
+                        </div>
                       </td>
                     </tr>
                   );
@@ -581,7 +1070,11 @@ export default function KcnAdminDashboardClient() {
           ) : (
             sortedCoaches.map((c) => {
               const badge = REVIEW_BADGE[c.review_status] || REVIEW_BADGE.pending_review;
+              const connectStatus = getCoachConnectStatus(c);
+              const connectBadge = CONNECT_BADGE[connectStatus];
+              const isManualCoach = !c.stripe_account_id;
               const isBusy = updatingCoachId === c.id;
+
               return (
                 <div
                   key={c.id}
@@ -651,6 +1144,26 @@ export default function KcnAdminDashboardClient() {
                         >
                           {badge.label}
                         </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${connectBadge.className}`}
+                        >
+                          {connectBadge.label}
+                        </span>
+                        {isManualCoach && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                            手動支払い対象（口座未連携）
+                          </span>
+                        )}
+                        {(c.failed_transfer_count || 0) > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[10px] font-bold">
+                            送金失敗 {c.failed_transfer_count}件
+                          </span>
+                        )}
+                        {(c.reversal_manual_required_count || 0) > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-rose-100 text-rose-800 border border-rose-300 text-[10px] font-bold">
+                            Reversal要対応 {c.reversal_manual_required_count}件
+                          </span>
+                        )}
                         {c.application_number && (
                           <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-700">
                             申請番号：{c.application_number}
@@ -682,8 +1195,11 @@ export default function KcnAdminDashboardClient() {
                         );
                       })()}
                       <div className="text-[11px] text-slate-500">
-                        Stripe Connect：{c.stripe_account_id || '未連携'}（入金有効：
-                        {c.stripe_payouts_enabled ? '有効' : '確認中'}）
+                        Stripe Connect：{c.stripe_account_id || '未連携（手動銀行振込対象）'} ／ 状態：
+                        {connectBadge.label.replace('Connect: ', '')}
+                        {(c.manual_payout_booking_count || 0) > 0
+                          ? ` ／ 手動振込対象の完了予約：${c.manual_payout_booking_count}件`
+                          : ''}
                       </div>
                       {(c.review_status === 'awaiting_photos' || !hasBothReviewPhotos(c)) && (
                         <div className="text-[11px] font-bold text-sky-700">
@@ -768,6 +1284,123 @@ export default function KcnAdminDashboardClient() {
         </div>
       )}
 
+      {/* 返金確認モーダル */}
+      {refundTarget && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (actingBookingId !== refundTarget.id) {
+              setRefundTarget(null);
+              setRefundReason('');
+            }
+          }}
+          className="fixed inset-0 z-[65] bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-md rounded-3xl shadow-2xl border border-slate-200 overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-rose-600 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <RotateCcw className="w-4 h-4 shrink-0" />
+                <h3 className="text-sm sm:text-base font-bold">
+                  予約の返金を実行しますか？
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={actingBookingId === refundTarget.id}
+                onClick={() => {
+                  setRefundTarget(null);
+                  setRefundReason('');
+                }}
+                aria-label="閉じる"
+                className="p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="p-5 space-y-4 text-xs">
+              <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
+                <div className="font-bold text-slate-900">
+                  保護者：{refundTarget.parent_name} ／ 担当：{refundTarget.coach_name}
+                </div>
+                <div className="text-slate-600">
+                  決済額：¥{(refundTarget.total_amount || 0).toLocaleString()}（コーチ報酬：¥
+                  {(refundTarget.coach_payout || 0).toLocaleString()}）
+                </div>
+                <div className="font-mono text-[11px] text-slate-500">
+                  予約ID: {refundTarget.id}
+                </div>
+              </div>
+
+              {refundTarget.stripe_transfer_id ? (
+                <div className="p-3.5 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 space-y-1 leading-relaxed">
+                  <p className="font-bold">【送金後返金（Transfer Reversal 連携）】</p>
+                  <p>
+                    この予約はコーチへ報酬送金済み（{refundTarget.stripe_transfer_id}）のため、先に
+                    <strong> Transfer Reversal（¥{(refundTarget.coach_payout || 0).toLocaleString()}）</strong>
+                    を実行してから保護者へ全額返金します。Reversal が失敗した場合は返金を停止し、「要手動対応」として記録します。
+                  </p>
+                </div>
+              ) : (
+                <p className="text-slate-600 leading-relaxed">
+                  コーチへの送金前のため、Stripe PaymentIntent に対して全額返金（¥
+                  {(refundTarget.total_amount || 0).toLocaleString()}）を実行し、予約枠を解放します。
+                </p>
+              )}
+
+              <div>
+                <label
+                  htmlFor="kcn-refund-reason"
+                  className="block text-xs font-bold text-slate-700 mb-1"
+                >
+                  返金メモ（任意・Stripe メタデータに記録）
+                </label>
+                <input
+                  id="kcn-refund-reason"
+                  type="text"
+                  value={refundReason}
+                  onChange={(e) => setRefundReason(e.target.value)}
+                  disabled={actingBookingId === refundTarget.id}
+                  placeholder="例: 前日正午までのキャンセル申出 / コーチ都合中止"
+                  className="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 focus:outline-none focus:border-rose-400 focus:bg-white"
+                />
+              </div>
+            </div>
+
+            <div className="px-5 py-4 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                disabled={actingBookingId === refundTarget.id}
+                onClick={() => {
+                  setRefundTarget(null);
+                  setRefundReason('');
+                }}
+                className="h-9 px-4 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
+              >
+                キャンセル
+              </button>
+              <button
+                type="button"
+                disabled={actingBookingId === refundTarget.id}
+                onClick={handleExecuteRefund}
+                className="h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              >
+                {actingBookingId === refundTarget.id ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <RotateCcw className="w-3.5 h-3.5" />
+                )}
+                <span>返金を実行する</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* コーチ本人確認写真の拡大比較モーダル */}
       {previewCoach && (
         <div
@@ -828,6 +1461,18 @@ export default function KcnAdminDashboardClient() {
                     </span>
                   </div>
                   <div>
+                    <span className="block text-[10px] font-bold text-slate-500">Stripe Connect 状態</span>
+                    <span className="font-bold text-slate-900">
+                      {CONNECT_BADGE[getCoachConnectStatus(previewCoach)].label.replace(
+                        'Connect: ',
+                        ''
+                      )}
+                      {previewCoach.stripe_account_id
+                        ? ` (${previewCoach.stripe_account_id})`
+                        : '（口座未連携・手動振込対象）'}
+                    </span>
+                  </div>
+                  <div className="sm:col-span-2">
                     <span className="block text-[10px] font-bold text-slate-500">保有資格</span>
                     {(() => {
                       const quals = formatCoachQualifications(
@@ -1001,7 +1646,7 @@ export default function KcnAdminDashboardClient() {
               {confirmAction.action === 'approve' ? (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    承認を確定すると、このコーチのプロフィールが公開サイトに掲載され、申請者のメールアドレス宛に承認通知メールが送信されます。誤公開を防ぐため、公開顔写真と本人確認撮影写真の比較が完了していることを確認してください。
+                    承認を確定すると、このコーチのプロフィールが公開サイトに掲載され、申請者のメールアドレス宛に承認通知メールが送信されます（空き枠公開・予約確定は承認後の Stripe Connect 本人確認・口座登録完了が条件となります）。誤公開を防ぐため、公開顔写真と本人確認撮影写真の比較が完了していることを確認してください。
                   </p>
                   {!previewCoach && (
                     <button

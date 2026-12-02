@@ -1,12 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  canCoachPublishOrConfirmBooking,
+  createSupabaseConnectDbAdapter,
+} from '@/lib/kcn-stripe-connect';
 
 const isUuid = (v?: string) =>
   Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
 
 /**
  * 予約スロット詳細取得 API (GET /api/kcn/slots/[slotId])
- * 実DB上の kcn_service_slots + kcn_services + kcn_coach_profiles を返す
+ * - 実DB上の kcn_service_slots + kcn_services + kcn_coach_profiles を返す
+ * - 決定事項1: 担当コーチが review_status='approved' かつ connect_status='active' でない枠は公開・予約不可とする
  */
 export async function GET(
   _req: NextRequest,
@@ -58,6 +63,12 @@ export async function GET(
       .maybeSingle();
 
     if (error || !slot) {
+      return NextResponse.json({ slot: null });
+    }
+
+    const db = createSupabaseConnectDbAdapter(supabase);
+    const coachRecord = await db.getCoachById(slot.coach_id);
+    if (!canCoachPublishOrConfirmBooking(coachRecord)) {
       return NextResponse.json({ slot: null });
     }
 

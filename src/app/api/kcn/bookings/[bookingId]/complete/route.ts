@@ -1,11 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { stripe, hasStripeSecretKey } from '@/lib/stripe';
+import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
-import { canReportLessonCompletion } from '@/types/kids-coach-db';
+import {
+  completeBookingWithTransfer,
+  createSupabaseConnectDbAdapter,
+  retryFailedBookingTransfer,
+} from '@/lib/kcn-stripe-connect';
 
 /**
- * 虚偽報告防止・2段階報酬確定API
- * - POST: コーチによる指導完了報告（終了時刻経過後のみ受付 -> completion_reported）
- * - PATCH: 保護者確認または48時間経過後の確定処理（-> completed / 隔週振込対象）
+ * レッスン完了報告・自動送金（Stripe Transfer）API
+ * - POST: コーチによる完了報告登録（終了時刻経過後のみ受付 -> status='completed' 確定 ＋ 即時 Transfer 作成）
+ *   - 二重送信時は冪等に既存結果を返却し、二重 Transfer を防止
+ *   - stripe_account_id が無いコーチは自動送金をスキップし、手動振込対象（payout_method='manual_bank'）として記録
+ *   - Transfer 失敗時は完了報告自体は保持し、transfer_error を記録して管理画面から再実行可能にする
+ * - PATCH: 旧 completion_reported 行が残っている場合の後方互換確定ハンドラ
  */
 export async function POST(
   req: NextRequest,
@@ -20,61 +29,69 @@ export async function POST(
 
   try {
     const { bookingId } = await context.params;
-    const { coachId } = (await req.json()) as { coachId: string };
+    const body = (await req.json().catch(() => ({}))) as { coachId?: string };
 
-    if (!bookingId || !coachId) {
+    if (!bookingId) {
       return NextResponse.json(
-        { error: 'bookingId と coachId が必須です。' },
+        { error: 'bookingId が必須です。' },
         { status: 400 }
       );
     }
 
-    const supabase = createAdminClient();
-    const { data: booking } = await supabase
-      .from('kcn_bookings')
-      .select('id, coach_id, status, slot:kcn_service_slots(end_time)')
-      .eq('id', bookingId)
-      .single();
+    const supabaseAuth = await createClient();
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabaseAuth.auth.getUser();
 
-    if (!booking || booking.coach_id !== coachId) {
+    if (authErr || !user) {
       return NextResponse.json(
-        { error: '対象の予約が見つかりません。' },
-        { status: 404 }
-      );
-    }
-    if (booking.status !== 'confirmed') {
-      return NextResponse.json(
-        { error: '予約確定（実施待ち）の予約のみ完了報告できます。' },
-        { status: 400 }
+        { error: 'ログインが必要です。' },
+        { status: 401 }
       );
     }
 
-    const slotRecord = Array.isArray(booking.slot) ? booking.slot[0] : booking.slot;
-    if (!canReportLessonCompletion(slotRecord?.end_time)) {
-      return NextResponse.json(
-        { error: 'レッスン終了時刻を過ぎるまで完了報告はできません（虚偽報告防止）。' },
-        { status: 403 }
-      );
-    }
+    const admin = createAdminClient();
+    const { data: kcnUser } = await admin
+      .from('kcn_users')
+      .select('role')
+      .eq('id', user.id)
+      .maybeSingle();
 
-    const { error: updateError } = await supabase
-      .from('kcn_bookings')
-      .update({
-        status: 'completion_reported',
-        completion_reported_at: new Date().toISOString(),
-      })
-      .eq('id', bookingId);
+    const isAdmin =
+      user.email?.toLowerCase() === 'info@swim-partners.com' ||
+      kcnUser?.role === 'admin';
 
-    if (updateError) {
+    const actorCoachId =
+      isAdmin && typeof body.coachId === 'string' && body.coachId.trim()
+        ? body.coachId.trim()
+        : user.id;
+
+    const db = createSupabaseConnectDbAdapter(admin);
+    const result = await completeBookingWithTransfer({
+      bookingId,
+      actorCoachId,
+      isAdmin,
+      db,
+      stripeClient: hasStripeSecretKey() ? stripe : null,
+    });
+
+    if (!result.ok) {
       return NextResponse.json(
-        { error: '完了報告の保存に失敗しました。' },
-        { status: 500 }
+        { error: result.error },
+        { status: result.httpStatus }
       );
     }
 
     return NextResponse.json({
       success: true,
-      status: 'completion_reported',
+      alreadyCompleted: result.alreadyCompleted,
+      status: result.status,
+      transferOutcome: result.transferOutcome,
+      stripeTransferId: result.stripeTransferId,
+      transferCreatedAt: result.transferCreatedAt,
+      payoutMethod: result.payoutMethod,
+      transferError: result.transferError,
     });
   } catch (err) {
     console.error('kcn booking complete report error:', err);
@@ -98,14 +115,30 @@ export async function PATCH(
 
   try {
     const { bookingId } = await context.params;
-    const { parentId } = (await req.json()) as { parentId?: string };
+    const { parentId } = (await req.json().catch(() => ({}))) as { parentId?: string };
 
-    const supabase = createAdminClient();
-    const { data: booking } = await supabase
-      .from('kcn_bookings')
-      .select('id, parent_id, status')
-      .eq('id', bookingId)
-      .single();
+    const supabaseAuth = await createClient();
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabaseAuth.auth.getUser();
+
+    if (authErr || !user) {
+      return NextResponse.json(
+        { error: 'ログインが必要です。' },
+        { status: 401 }
+      );
+    }
+
+    const admin = createAdminClient();
+    const [{ data: booking }, { data: kcnUser }] = await Promise.all([
+      admin
+        .from('kcn_bookings')
+        .select('id, parent_id, status, stripe_transfer_id')
+        .eq('id', bookingId)
+        .maybeSingle(),
+      admin.from('kcn_users').select('role').eq('id', user.id).maybeSingle(),
+    ]);
 
     if (!booking) {
       return NextResponse.json(
@@ -113,12 +146,26 @@ export async function PATCH(
         { status: 404 }
       );
     }
-    if (parentId && booking.parent_id !== parentId) {
+
+    const isAdmin =
+      user.email?.toLowerCase() === 'info@swim-partners.com' ||
+      kcnUser?.role === 'admin';
+
+    if (!isAdmin && booking.parent_id !== user.id && (!parentId || booking.parent_id !== parentId)) {
       return NextResponse.json(
-        { error: '保護者本人のみ確認できます。' },
+        { error: '保護者本人または管理者のみ確認できます。' },
         { status: 403 }
       );
     }
+
+    if (booking.status === 'completed') {
+      return NextResponse.json({
+        success: true,
+        status: 'completed',
+        stripeTransferId: booking.stripe_transfer_id || null,
+      });
+    }
+
     if (booking.status !== 'completion_reported') {
       return NextResponse.json(
         { error: '完了報告済みの予約のみ確定できます。' },
@@ -126,7 +173,7 @@ export async function PATCH(
       );
     }
 
-    const { error: updateError } = await supabase
+    const { error: updateError } = await admin
       .from('kcn_bookings')
       .update({
         status: 'completed',
@@ -141,9 +188,23 @@ export async function PATCH(
       );
     }
 
+    let stripeTransferId: string | null = booking.stripe_transfer_id || null;
+    if (!stripeTransferId && hasStripeSecretKey()) {
+      const db = createSupabaseConnectDbAdapter(admin);
+      const retryRes = await retryFailedBookingTransfer({
+        bookingId,
+        db,
+        stripeClient: stripe,
+      });
+      if (retryRes.ok) {
+        stripeTransferId = retryRes.stripeTransferId;
+      }
+    }
+
     return NextResponse.json({
       success: true,
       status: 'completed',
+      stripeTransferId,
     });
   } catch (err) {
     console.error('kcn booking confirm error:', err);

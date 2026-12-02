@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { resolveAndFetchCoachDashboard } from '@/lib/kcn-coach-dashboard';
+import { canCoachPublishOrConfirmBooking } from '@/lib/kcn-stripe-connect';
 
 /**
  * 現在のログインユーザーから対象コーチIDを解決する
@@ -142,6 +143,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (action === 'create_slot') {
+      if (!canCoachPublishOrConfirmBooking(resolved.coachProfile)) {
+        return NextResponse.json(
+          {
+            error:
+              '空き枠を公開するには、審査承認および Stripe Connect での本人確認・銀行口座登録（有効化）が完了している必要があります。',
+          },
+          { status: 403 }
+        );
+      }
+
       let serviceId = typeof body.serviceId === 'string' ? body.serviceId : '';
       const dateStr = typeof body.date === 'string' ? body.date.trim() : '';
       const timeStr = typeof body.time === 'string' ? body.time.trim() : '';
