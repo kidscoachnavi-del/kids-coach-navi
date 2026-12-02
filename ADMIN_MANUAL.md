@@ -1,3 +1,7 @@
+> [!WARNING]
+> **アーカイブ文書（旧 Swim Partners 向け・現行 KCN 非対応）**:
+> 本ファイルは旧 Swim Partners Manager システムの仕様書であり、現行の「キッズコーチナビ（Kids Coach Navi）」の課金・予約・管理仕様とは異なります。現行の Stripe Connect / 安全通報 / 運用手順については `docs/stripe-connect-audit-2026-12.md` および `docs/coach-acquisition-playbook-2026-12.md` を参照してください。
+
 # 管理者マニュアル
 
 ## 1. レッスンスケジュール・請求システム

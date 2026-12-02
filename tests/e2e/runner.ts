@@ -11,6 +11,19 @@ import { runTier3Tests } from './tier3-integration.test';
 import { runTier4Tests } from './tier4-workflow-scenarios.test';
 
 async function main() {
+  if (process.env.ALLOW_LEGACY_SP_E2E !== '1') {
+    console.error(
+      '\n[警告] tests/e2e/runner.ts は旧 Swim Partners Manager 向けのアーカイブテストであり、現行のキッズコーチナビ（KCN）には使用しないでください。'
+    );
+    console.error(
+      '現行KCNの全テストを実行する場合は `npm test`（scripts/run-kcn-tests.ts）を実行してください。'
+    );
+    console.error(
+      '（旧テストを強制実行する場合のみ `ALLOW_LEGACY_SP_E2E=1 npx tsx tests/e2e/runner.ts` または `npm run test:legacy-sp` を使用）\n'
+    );
+    process.exit(1);
+  }
+
   console.log('\n==================================================');
   console.log('  Swim Partners Manager - SchoolHub E2E Test Suite');
   console.log('==================================================\n');

@@ -1,3 +1,7 @@
+> [!WARNING]
+> **アーカイブ文書（旧 Swim Partners 向け・現行 KCN 非対応）**:
+> 本ファイルは旧 Swim Partners のテストインフラ仕様書です。現行のキッズコーチナビ（Kids Coach Navi）のテスト実行には `npm test`（`scripts/run-kcn-tests.ts`）および `tests/` 配下の各 KCN 単体テストを使用してください（`tests/e2e/runner.ts` は誤実行防止ガード付き）。
+
 # テスト実行環境・インフラ仕様書 (TEST_INFRA.md)
 
 ## 1. 概要
