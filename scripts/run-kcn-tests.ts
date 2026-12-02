@@ -14,6 +14,7 @@ const KCN_TEST_FILES = [
   'tests/act09a-legal-ux-utm.test.ts',
   'tests/act09b-safety-chat-lock.test.ts',
   'tests/act05-sns-w49-guardrails.test.ts',
+  'tests/act05-sns-w50-guardrails.test.ts',
 ];
 
 function resolveLocalTsxBin(): string | null {
