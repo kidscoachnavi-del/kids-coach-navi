@@ -8,8 +8,12 @@ import {
   Booking,
   ChatMessage,
   validateChatMessage,
-  isChatActive,
 } from '@/types/kids-coach-db';
+import {
+  evaluateIntegratedRoomChatState,
+  SAFETY_REPORT_CATEGORIES,
+  type SafetyReportCategory,
+} from '@/lib/kcn-chat-safety';
 import {
   Search,
   Send,
@@ -27,6 +31,7 @@ import {
   Clock,
   ChevronRight,
   Layers,
+  Flag,
 } from 'lucide-react';
 
 /** メッセージ時刻をリスト／吹き出し向けの短い表記に整形する */
@@ -169,6 +174,35 @@ export default function ChatClient({
     }
     return initial;
   });
+  const [suspendedMap, setSuspendedMap] = useState<
+    Record<
+      string,
+      {
+        isSuspended: boolean;
+        suspendedReason: string | null;
+        hasOpenSafetyReport: boolean;
+      }
+    >
+  >(() => {
+    const initial: Record<
+      string,
+      {
+        isSuspended: boolean;
+        suspendedReason: string | null;
+        hasOpenSafetyReport: boolean;
+      }
+    > = {};
+    for (const room of initialData?.roomsMeta ?? []) {
+      if (room.isSuspended || room.hasOpenSafetyReport) {
+        initial[room.roomKey] = {
+          isSuspended: Boolean(room.isSuspended),
+          suspendedReason: room.suspendedReason || null,
+          hasOpenSafetyReport: Boolean(room.hasOpenSafetyReport),
+        };
+      }
+    }
+    return initial;
+  });
   const [paidBookingIds, setPaidBookingIds] = useState<Record<string, boolean>>({});
   const [showPaidBanner, setShowPaidBanner] = useState(false);
 
@@ -194,10 +228,18 @@ export default function ChatClient({
   // スマホ用：トーク画面を開いているかどうか
   const [mobileShowRoom, setMobileShowRoom] = useState(false);
 
-  // 入力欄・定型文・削除確認・規約警告状態
+  // 入力欄・定型文・削除確認・安全通報・規約警告状態
   const [inputText, setInputText] = useState('');
   const [showQuickTemplates, setShowQuickTemplates] = useState(false);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const [isDeletingRoom, setIsDeletingRoom] = useState(false);
+  const [showReportModal, setShowReportModal] = useState(false);
+  const [reportCategory, setReportCategory] =
+    useState<SafetyReportCategory>('safety_rule_violation');
+  const [reportDetails, setReportDetails] = useState('');
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [reportSuccess, setReportSuccess] = useState<string | null>(null);
+  const [isSubmittingReport, setIsSubmittingReport] = useState(false);
   const [warningAlert, setWarningAlert] = useState<string | null>(null);
   const [isSending, setIsSending] = useState(false);
 
@@ -280,18 +322,28 @@ export default function ChatClient({
         (m) => !m.is_read && m.sender_role !== activeRole
       ).length;
       const deletedBy = deletedMap[roomKey] || null;
+      const safetyState = suspendedMap[roomKey] || {
+        isSuspended: false,
+        suspendedReason: null,
+        hasOpenSafetyReport: false,
+      };
+      const chatState = evaluateIntegratedRoomChatState({
+        bookings: sortedBookings.map((b) => ({
+          status: b.status,
+          slotEndTime: b.slot?.end_time ?? null,
+        })),
+        deletedByRole: deletedBy,
+        isSuspended: safetyState.isSuspended,
+        suspendedReason: safetyState.suspendedReason,
+        hasOpenSafetyReport: safetyState.hasOpenSafetyReport,
+      });
       const primaryBooking = sortedBookings[0];
       const bookingMetas = sortedBookings.map((b) => ({
         booking: b,
         meta: getBookingMeta(b, Boolean(paidBookingIds[b.id])),
       }));
       const unpaidCount = bookingMetas.filter((item) => !item.meta.isPaid).length;
-      const hasUpcoming = sortedBookings.some(
-        (b) =>
-          b.status === 'confirmed' ||
-          b.status === 'pending' ||
-          b.status === 'completion_reported'
-      );
+      const hasUpcoming = chatState.hasUpcomingBooking;
 
       return {
         roomKey,
@@ -304,11 +356,13 @@ export default function ChatClient({
         lastMessage,
         unreadCount,
         deletedBy,
+        safetyState,
+        chatState,
         unpaidCount,
         hasUpcoming,
       };
     });
-  }, [bookings, messages, deletedMap, activeRole, paidBookingIds, roomIdByKey]);
+  }, [bookings, messages, deletedMap, suspendedMap, activeRole, paidBookingIds, roomIdByKey]);
 
   // トークルームに存在する種目一覧を抽出（重複除去）
   const availableSports = useMemo(() => {
@@ -367,10 +421,16 @@ export default function ChatClient({
   const selectedMeta = selectedBookingItem?.meta;
   const selectedMessages = selectedRoom?.roomMessages || [];
   const selectedDeletedBy = selectedRoom?.deletedBy || null;
-  const chatStatus = isChatActive(
-    selectedBooking?.slot?.end_time || '',
-    selectedDeletedBy
-  );
+  const chatState = selectedRoom?.chatState || {
+    isWritable: false,
+    reason: 'locked_24h' as const,
+    lockMessage: null,
+    canDelete: false,
+    deleteBlockReason: null,
+    hasUpcomingBooking: false,
+    hasWithin24hBooking: false,
+    latestWritableUntil: null,
+  };
 
   // 総未読数
   const totalUnreadCount = rooms.reduce((acc, r) => acc + r.unreadCount, 0);
@@ -385,6 +445,9 @@ export default function ChatClient({
     setMobileShowRoom(true);
     setShowDeleteConfirm(false);
     setShowQuickTemplates(false);
+    setShowReportModal(false);
+    setReportError(null);
+    setReportSuccess(null);
     setWarningAlert(null);
 
     setMessages((prev) =>
@@ -405,7 +468,7 @@ export default function ChatClient({
 
   /** メッセージを送信する（中抜き防止フィルター適用＋実DB保存） */
   const handleSendMessage = async () => {
-    if (!selectedBooking || !selectedRoom || !chatStatus.isActive || !currentUser || isSending) {
+    if (!selectedBooking || !selectedRoom || !chatState.isWritable || !currentUser || isSending) {
       return;
     }
     const rawText = inputText;
@@ -453,37 +516,118 @@ export default function ChatClient({
             message: rawText.trim(),
           }),
         });
-        if (res.ok) {
-          const data = await res.json();
-          if (data?.message?.id) {
-            setMessages((prev) =>
-              prev.map((m) =>
-                m.id === optimisticId
-                  ? {
-                      ...m,
-                      id: data.message.id,
-                      message: data.message.message,
-                      created_at: data.message.created_at,
-                    }
-                  : m
-              )
-            );
-          }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+          setInputText(rawText);
+          setWarningAlert(
+            data?.error || 'このチャットは現在メッセージを送信できません。'
+          );
+          return;
+        }
+        if (data?.message?.id) {
+          setMessages((prev) =>
+            prev.map((m) =>
+              m.id === optimisticId
+                ? {
+                    ...m,
+                    id: data.message.id,
+                    message: data.message.message,
+                    created_at: data.message.created_at,
+                  }
+                : m
+            )
+          );
         }
       } catch {
-        // 通信失敗時はローカル表示を保持
+        setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+        setInputText(rawText);
+        setWarningAlert('通信エラーが発生したため送信できませんでした。');
       } finally {
         setIsSending(false);
       }
     }
   };
 
-  /** 選択中のトークルームを削除する（進行中・確認保留中の予約がある場合はブロック） */
-  const handleDeleteChat = () => {
-    if (!selectedRoom || selectedRoom.hasUpcoming) return;
+  /** 選択中のトークルームを削除する（進行中予約・通報停止中はAPI側でも拒否） */
+  const handleDeleteChat = async () => {
+    if (!selectedRoom || !selectedRoom.chatState.canDelete || isDeletingRoom) return;
+    if (selectedRoom.dbRoomId) {
+      setIsDeletingRoom(true);
+      try {
+        const res = await fetch(
+          `/api/kcn/chat/rooms/${encodeURIComponent(selectedRoom.dbRoomId)}/delete`,
+          { method: 'POST' }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          setWarningAlert(data?.error || 'チャットの削除に失敗しました。');
+          setShowDeleteConfirm(false);
+          return;
+        }
+      } catch {
+        setWarningAlert('通信エラーが発生したため削除できませんでした。');
+        return;
+      } finally {
+        setIsDeletingRoom(false);
+      }
+    }
     setDeletedMap((prev) => ({ ...prev, [selectedRoom.roomKey]: activeRole }));
     setShowDeleteConfirm(false);
     setShowQuickTemplates(false);
+  };
+
+  /** 当事者限定：問題のあるやり取りを運営へ通報し、このチャットルームのみ一時停止する */
+  const handleSubmitReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRoom?.dbRoomId || isSubmittingReport) return;
+
+    const trimmedDetails = reportDetails.trim();
+    if (trimmedDetails.length < 5) {
+      setReportError('状況を把握できるよう、5文字以上で詳細をご入力ください。');
+      return;
+    }
+
+    setIsSubmittingReport(true);
+    setReportError(null);
+    setReportSuccess(null);
+    try {
+      const res = await fetch('/api/kcn/chat/reports', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomId: selectedRoom.dbRoomId,
+          bookingId: selectedBooking?.id,
+          category: reportCategory,
+          details: trimmedDetails,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setReportError(data?.error || '通報の送信に失敗しました。');
+        return;
+      }
+
+      setSuspendedMap((prev) => ({
+        ...prev,
+        [selectedRoom.roomKey]: {
+          isSuspended: true,
+          suspendedReason: data?.suspendedReason || '安全通報に基づく一時停止',
+          hasOpenSafetyReport: true,
+        },
+      }));
+      setShowReportModal(false);
+      setShowDeleteConfirm(false);
+      setShowQuickTemplates(false);
+      setReportDetails('');
+      setReportSuccess(
+        '安全通報を受け付け、このチャットルームを一時停止しました。運営事務局が内容を確認いたします。'
+      );
+    } catch {
+      setReportError('通信エラーが発生しました。時間をおいて再度お試しください。');
+    } finally {
+      setIsSubmittingReport(false);
+    }
   };
 
   const loginHref =
@@ -710,6 +854,7 @@ export default function ChatClient({
                           lastMessage,
                           unreadCount,
                           deletedBy,
+                          chatState: roomChatState,
                           unpaidCount,
                         }) => {
                           const isSelected = roomKey === selectedRoom?.roomKey;
@@ -809,6 +954,16 @@ export default function ChatClient({
                                       ・削除済
                                     </span>
                                   )}
+                                  {!deletedBy && roomChatState.reason === 'suspended' && (
+                                    <span className="text-[10px] font-bold text-rose-700 whitespace-nowrap">
+                                      ・一時停止中
+                                    </span>
+                                  )}
+                                  {!deletedBy && roomChatState.reason === 'locked_24h' && (
+                                    <span className="text-[10px] font-bold text-[#8A857B] whitespace-nowrap">
+                                      ・送信ロック
+                                    </span>
+                                  )}
                                 </div>
 
                                 <div className="flex items-center justify-between gap-2">
@@ -889,26 +1044,52 @@ export default function ChatClient({
                             </div>
                           </div>
 
-                          {chatStatus.isActive && (
-                            selectedRoom.hasUpcoming ? (
-                              <span
-                                title="予定中・確認保留中の予約があるため削除できません（連絡遮断・不正防止）"
-                                className="h-7 sm:h-8 px-2.5 rounded-full border border-[#EADBCC] bg-[#F3EFE8] text-[10px] sm:text-[11px] font-bold text-[#8A857B] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-not-allowed"
-                              >
-                                <Lock className="w-3 h-3 shrink-0" strokeWidth={1.75} />
-                                <span>進行中ロック</span>
-                              </span>
-                            ) : (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            {selectedRoom.dbRoomId && (
                               <button
                                 type="button"
-                                onClick={() => setShowDeleteConfirm((prev) => !prev)}
-                                className="h-7 sm:h-8 px-2.5 rounded-full border border-[#EADBCC] bg-[#FDFBF7] hover:bg-[#E3644F]/10 hover:border-[#E3644F]/40 text-[10px] sm:text-[11px] font-bold text-[#5E5B54] hover:text-[#E3644F] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                onClick={() => {
+                                  setReportError(null);
+                                  setShowReportModal(true);
+                                }}
+                                title="安全上の懸念・規約違反を運営事務局へ通報する"
+                                className="h-7 sm:h-8 px-2.5 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-[10px] sm:text-[11px] font-bold text-rose-700 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
                               >
-                                <Trash2 className="w-3 h-3" strokeWidth={1.75} />
-                                <span>削除</span>
+                                <Flag className="w-3 h-3" strokeWidth={1.75} />
+                                <span>通報する</span>
                               </button>
-                            )
-                          )}
+                            )}
+
+                            {!selectedDeletedBy && (
+                              chatState.canDelete ? (
+                                <button
+                                  type="button"
+                                  disabled={isDeletingRoom}
+                                  onClick={() => setShowDeleteConfirm((prev) => !prev)}
+                                  className="h-7 sm:h-8 px-2.5 rounded-full border border-[#EADBCC] bg-[#FDFBF7] hover:bg-[#E3644F]/10 hover:border-[#E3644F]/40 text-[10px] sm:text-[11px] font-bold text-[#5E5B54] hover:text-[#E3644F] inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0 disabled:opacity-50"
+                                >
+                                  <Trash2 className="w-3 h-3" strokeWidth={1.75} />
+                                  <span>削除</span>
+                                </button>
+                              ) : (
+                                <span
+                                  title={
+                                    chatState.deleteBlockReason ||
+                                    '進行中の予約または通報対応中のため削除できません'
+                                  }
+                                  className="h-7 sm:h-8 px-2.5 rounded-full border border-[#EADBCC] bg-[#F3EFE8] text-[10px] sm:text-[11px] font-bold text-[#8A857B] inline-flex items-center gap-1 whitespace-nowrap shrink-0 cursor-not-allowed"
+                                >
+                                  <Lock className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                                  <span>
+                                    {selectedRoom.safetyState.isSuspended ||
+                                    selectedRoom.safetyState.hasOpenSafetyReport
+                                      ? '通報対応中ロック'
+                                      : '進行中ロック'}
+                                  </span>
+                                </span>
+                              )
+                            )}
+                          </div>
                         </div>
 
                         {/* 複数予約がある場合の切り替えバー（横スクロール1行で縦幅を固定） */}
@@ -1035,7 +1216,7 @@ export default function ChatClient({
                         </div>
 
                         {/* 削除確認パネル */}
-                        {showDeleteConfirm && chatStatus.isActive && (
+                        {showDeleteConfirm && chatState.canDelete && (
                           <div className="p-3 rounded-2xl bg-[#E3644F]/8 border border-[#E3644F]/30 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                             <div className="text-[11px] text-[#2C2B29] space-y-0.5">
                               <p className="font-bold">
@@ -1050,23 +1231,58 @@ export default function ChatClient({
                             <div className="flex items-center gap-2 shrink-0">
                               <button
                                 type="button"
+                                disabled={isDeletingRoom}
                                 onClick={() => setShowDeleteConfirm(false)}
-                                className="px-3 py-1 rounded-full bg-white border border-[#EADBCC] text-[11px] font-bold text-[#5E5B54] cursor-pointer"
+                                className="px-3 py-1 rounded-full bg-white border border-[#EADBCC] text-[11px] font-bold text-[#5E5B54] cursor-pointer disabled:opacity-50"
                               >
                                 キャンセル
                               </button>
                               <button
                                 type="button"
+                                disabled={isDeletingRoom}
                                 onClick={handleDeleteChat}
-                                className="px-3 py-1 rounded-full bg-[#E3644F] text-white text-[11px] font-bold cursor-pointer"
+                                className="px-3 py-1 rounded-full bg-[#E3644F] text-white text-[11px] font-bold cursor-pointer disabled:opacity-50"
                               >
-                                削除する
+                                {isDeletingRoom ? '削除中...' : '削除する'}
                               </button>
                             </div>
                           </div>
                         )}
 
-                        {/* 中抜き防止アラート */}
+                        {/* 安全通報完了バナー */}
+                        {reportSuccess && (
+                          <div className="p-3 rounded-2xl bg-[#D2E7DF]/60 border border-[#3E8E84]/40 text-[11px] text-[#2C2B29] flex items-start gap-2 font-bold">
+                            <CheckCircle2 className="w-4 h-4 text-[#3E8E84] shrink-0 mt-0.5" strokeWidth={2} />
+                            <span>{reportSuccess}</span>
+                          </div>
+                        )}
+
+                        {/* 一時停止バナー */}
+                        {chatState.reason === 'suspended' && (
+                          <div className="p-3 rounded-2xl bg-rose-50 border border-rose-300 text-[11px] text-rose-900 flex items-start justify-between gap-2">
+                            <div className="flex items-start gap-2">
+                              <ShieldAlert className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" strokeWidth={1.75} />
+                              <div className="space-y-0.5">
+                                <p className="font-bold">
+                                  安全通報を受け付けたため、このチャットルームは一時停止中です。
+                                </p>
+                                {selectedRoom.safetyState.suspendedReason && (
+                                  <p className="text-[10px] text-rose-700 font-bold">
+                                    区分：{selectedRoom.safetyState.suspendedReason}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                            <Link
+                              href="/contact"
+                              className="shrink-0 px-2.5 py-1 rounded-full bg-white border border-rose-300 text-[10px] font-bold text-rose-700 hover:bg-rose-100 whitespace-nowrap"
+                            >
+                              運営へ連絡
+                            </Link>
+                          </div>
+                        )}
+
+                        {/* 中抜き・安全規約警告アラート */}
                         {warningAlert && (
                           <div className="p-3 rounded-2xl bg-[#E3644F]/10 border border-[#E3644F]/30 text-[11px] text-[#2C2B29] flex items-start gap-2">
                             <ShieldAlert className="w-4 h-4 text-[#E3644F] shrink-0 mt-0.5" strokeWidth={1.75} />
@@ -1079,7 +1295,7 @@ export default function ChatClient({
                       <div className="flex-1 p-4 sm:p-5 overflow-y-auto space-y-4">
                         <div className="text-center">
                           <span className="inline-block text-[10px] sm:text-[11px] font-bold text-[#5E5B54] bg-white px-3 py-1 rounded-full border border-[#EADBCC]">
-                            予約後も削除するまでいつでもやり取りできます
+                            レッスン終了から24時間後に安全保護のため自動ロックされます（次回予約で再開）
                           </span>
                         </div>
 
@@ -1153,7 +1369,7 @@ export default function ChatClient({
                       </div>
 
                       {/* 定型文選択パネル */}
-                      {chatStatus.isActive && showQuickTemplates && (
+                      {chatState.isWritable && showQuickTemplates && (
                         <div className="p-3 bg-[#FDFBF7] border-t border-[#EADBCC] space-y-2">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-bold text-[#2C2B29] flex items-center gap-1.5">
@@ -1186,7 +1402,7 @@ export default function ChatClient({
 
                       {/* メッセージ入力エリア */}
                       <div className="p-3 bg-white border-t border-[#EADBCC]">
-                        {chatStatus.isActive ? (
+                        {chatState.isWritable ? (
                           <form
                             onSubmit={(e) => {
                               e.preventDefault();
@@ -1225,25 +1441,45 @@ export default function ChatClient({
                             </button>
                           </form>
                         ) : (
-                          <div className="p-3 bg-[#FDFBF7] rounded-2xl text-xs font-bold text-[#5E5B54] flex flex-col sm:flex-row items-center justify-between gap-2 border border-[#EADBCC]">
+                          <div
+                            className={`p-3 rounded-2xl text-xs font-bold flex flex-col sm:flex-row items-center justify-between gap-2 border ${
+                              chatState.reason === 'suspended'
+                                ? 'bg-rose-50 border-rose-300 text-rose-800'
+                                : 'bg-[#FDFBF7] border-[#EADBCC] text-[#5E5B54]'
+                            }`}
+                          >
                             <div className="flex items-center gap-2 text-center sm:text-left">
-                              <Lock className="w-4 h-4 text-[#E3644F] shrink-0" strokeWidth={1.75} />
+                              <Lock
+                                className={`w-4 h-4 shrink-0 ${
+                                  chatState.reason === 'suspended'
+                                    ? 'text-rose-600'
+                                    : 'text-[#E3644F]'
+                                }`}
+                                strokeWidth={1.75}
+                              />
                               <span>
-                                {chatStatus.deletedBy === 'coach'
-                                  ? 'コーチがチャットを削除したため、新規メッセージは送信できません。'
-                                  : '生徒・保護者がチャットを削除したため、新規メッセージは送信できません。'}
+                                {chatState.lockMessage ||
+                                  'このチャットは現在メッセージ送信がロックされています。'}
                               </span>
                             </div>
+                            {chatState.reason === 'suspended' && (
+                              <Link
+                                href="/contact"
+                                className="shrink-0 px-3 py-1 rounded-full bg-white border border-rose-300 text-[11px] font-bold text-rose-700 hover:bg-rose-100 whitespace-nowrap"
+                              >
+                                お問い合わせ窓口へ
+                              </Link>
+                            )}
                           </div>
                         )}
 
                         <div className="flex flex-wrap items-center justify-between gap-2 text-[10px] text-[#5E5B54] font-bold mt-2 px-1">
                           <span className="inline-flex items-center gap-1 whitespace-nowrap">
                             <Shield className="w-3.5 h-3.5 text-[#3E8E84] shrink-0" strokeWidth={1.75} />
-                            <span>個人情報保護フィルター稼働中（連絡先非公開）</span>
+                            <span>個人情報・安全保護フィルター稼働中（連絡先非公開）</span>
                           </span>
                           <span className="whitespace-nowrap">
-                            コーチまたは生徒がチャットを削除するまで利用可能
+                            レッスン終了24時間後または削除・通報停止時に送信ロック
                           </span>
                         </div>
                       </div>
@@ -1267,6 +1503,121 @@ export default function ChatClient({
           )}
         </div>
       </main>
+
+      {/* 安全通報モーダル */}
+      {showReportModal && selectedRoom?.dbRoomId && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          onClick={() => {
+            if (!isSubmittingReport) setShowReportModal(false);
+          }}
+          className="fixed inset-0 z-50 bg-[#2C2B29]/60 backdrop-blur-xs flex items-center justify-center p-4"
+        >
+          <div
+            onClick={(e) => e.stopPropagation()}
+            className="bg-white w-full max-w-lg rounded-3xl border border-[#EADBCC] shadow-2xl overflow-hidden"
+          >
+            <div className="px-5 py-4 bg-rose-600 text-white flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <Flag className="w-4 h-4 shrink-0" strokeWidth={2} />
+                <h3 className="font-heading text-sm sm:text-base font-bold">
+                  安全上の懸念・規約違反を通報する
+                </h3>
+              </div>
+              <button
+                type="button"
+                disabled={isSubmittingReport}
+                onClick={() => setShowReportModal(false)}
+                aria-label="閉じる"
+                className="p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 cursor-pointer disabled:opacity-50"
+              >
+                <X className="w-4 h-4" strokeWidth={2} />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmitReport} className="p-5 space-y-4">
+              <div className="p-3 rounded-2xl bg-rose-50 border border-rose-200 text-xs text-rose-900 leading-relaxed">
+                通報を送信すると運営事務局へ直ちに通知され、証拠保全と安全確認のため
+                <strong>このチャットルームのみ一時停止</strong>されます。
+              </div>
+
+              {reportError && (
+                <div className="p-3 rounded-xl bg-rose-50 border border-rose-300 text-xs font-bold text-rose-700">
+                  {reportError}
+                </div>
+              )}
+
+              <div className="space-y-2">
+                <label className="block text-xs font-bold text-[#2C2B29]">
+                  通報カテゴリ
+                </label>
+                <div className="space-y-1.5">
+                  {SAFETY_REPORT_CATEGORIES.map((cat) => (
+                    <label
+                      key={cat.value}
+                      className={`flex items-start gap-2.5 p-2.5 rounded-2xl border text-xs cursor-pointer transition-colors ${
+                        reportCategory === cat.value
+                          ? 'bg-rose-50/70 border-rose-400'
+                          : 'bg-[#FDFBF7] border-[#EADBCC] hover:border-rose-300'
+                      }`}
+                    >
+                      <input
+                        type="radio"
+                        name="safetyReportCategory"
+                        value={cat.value}
+                        checked={reportCategory === cat.value}
+                        onChange={() => setReportCategory(cat.value)}
+                        className="mt-0.5 accent-rose-600"
+                      />
+                      <div>
+                        <div className="font-bold text-[#2C2B29]">{cat.label}</div>
+                        <div className="text-[11px] text-[#5E5B54]">{cat.description}</div>
+                      </div>
+                    </label>
+                  ))}
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="kcn-safety-report-details"
+                  className="block text-xs font-bold text-[#2C2B29]"
+                >
+                  具体的な状況・メッセージ内容（必須・5文字以上）
+                </label>
+                <textarea
+                  id="kcn-safety-report-details"
+                  rows={4}
+                  value={reportDetails}
+                  onChange={(e) => setReportDetails(e.target.value)}
+                  disabled={isSubmittingReport}
+                  placeholder="例：外部SNSでの連絡や、保護者不在でのレッスン実施を求められた 等"
+                  className="w-full p-3 rounded-2xl border border-[#EADBCC] bg-[#FDFBF7] text-xs text-[#2C2B29] leading-relaxed focus:outline-none focus:border-rose-400 focus:bg-white disabled:opacity-60"
+                />
+              </div>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  disabled={isSubmittingReport}
+                  onClick={() => setShowReportModal(false)}
+                  className="h-9 px-4 rounded-full bg-white border border-[#EADBCC] text-xs font-bold text-[#5E5B54] cursor-pointer disabled:opacity-50"
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSubmittingReport}
+                  className="h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold cursor-pointer disabled:opacity-50"
+                >
+                  {isSubmittingReport ? '送信中...' : '通報してチャットを一時停止'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
 
       {/* チャット操作を邪魔しない最小限フッター */}
       <footer className="border-t border-[#EADBCC]/70 bg-[#FDFBF7] py-3 px-4 text-[11px] text-[#8A857B]">
