@@ -1,3 +1,7 @@
+> [!WARNING]
+> **アーカイブ文書（旧 Swim Partners 向け・現行 KCN 非対応）**:
+> 本ファイルは旧 Swim Partners 時代のテスト完了記録です。現行のキッズコーチナビ（Kids Coach Navi）のテスト・監査記録は `scripts/run-kcn-tests.ts` および `docs/stripe-connect-audit-2026-12.md` を参照してください。
+
 # テストスイート準備完了宣言書 (TEST_READY.md)
 
 ## 1. 宣言
