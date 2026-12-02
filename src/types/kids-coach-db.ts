@@ -40,6 +40,9 @@ export interface CoachApplication {
   qualifications: string[] | null;
   qualification_other: string | null;
   status: CoachApplicationStatus;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
   rejection_reason?: string | null;
   reviewed_by?: string | null;
   reviewed_at?: string | null;

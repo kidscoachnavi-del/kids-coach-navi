@@ -82,7 +82,16 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
       return { coaches: [], slots: [], fromDatabase: true };
     }
 
-    const coaches: Coach[] = dbCoaches.map((c) => {
+    // 公開条件統一：審査承認済みかつ Stripe Connect 有効（active）なコーチのみ公開一覧・詳細へ掲載
+    const publishableCoaches = dbCoaches.filter((c) =>
+      canCoachPublishOrConfirmBooking(c)
+    );
+
+    if (publishableCoaches.length === 0) {
+      return { coaches: [], slots: [], fromDatabase: true };
+    }
+
+    const coaches: Coach[] = publishableCoaches.map((c) => {
       const coachServices = (dbServices || []).filter((s) => s.coach_id === c.id);
       const publishedServices: PublishedCoachService[] = coachServices.map((s) => ({
         id: s.id,

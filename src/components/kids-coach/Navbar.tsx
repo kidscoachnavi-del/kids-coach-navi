@@ -23,9 +23,9 @@ const NAV_LINKS: NavLinkItem[] = [
     tone: 'accent',
   },
   {
-    href: '/coach/dashboard',
-    label: 'コーチ登録・掲載',
-    mobileLabel: 'コーチ登録・レッスン掲載',
+    href: '/coach-recruit',
+    label: 'コーチ募集・登録',
+    mobileLabel: 'コーチ募集・登録',
     tone: 'muted',
   },
 ];

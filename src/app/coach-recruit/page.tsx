@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import Link from 'next/link';
 import JsonLd from '@/components/kids-coach/JsonLd';
+import CoachRecruitCtaLink from '@/components/kids-coach/CoachRecruitCtaLink';
 import {
     ArrowRight,
     CalendarClock,
@@ -18,7 +19,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com
 const PAGE_TITLE =
     '水泳・かけっこ・体育のコーチ募集｜週末1コマから副業OK・報酬は売上の75% | キッズコーチナビ';
 const PAGE_DESCRIPTION =
-    'キッズコーチナビの初期パートナーコーチ募集。集客・予約・決済は運営が担い、コーチは指導に集中できます。レッスン料金は自分で設定（1コマ60分 ¥5,000〜）、報酬は売上の75%。週末1コマ・平日夜だけの副業も可能。対応は都内6区（世田谷・目黒・港・渋谷・品川・新宿）、種目は水泳・かけっこ・体育対策。本人確認と運営審査を経てプロフィールを公開します。登録・掲載は無料です。';
+    'キッズコーチナビの初期パートナーコーチ募集。予約管理・事前決済・専用チャットをWebシステムでサポートし、事務手続きの負担を軽減します。レッスン料金は自分で設定（1コマ60分 ¥5,000〜）、報酬は売上の75%。週末1コマ・平日夜だけの副業も可能。対応は都内6区（世田谷・目黒・港・渋谷・品川・新宿）、種目は水泳・かけっこ・体育対策。本人確認と運営審査を経てプロフィールを公開します。登録・掲載は無料です。';
 
 export const metadata: Metadata = {
     title: PAGE_TITLE,
@@ -50,9 +51,9 @@ const ONBOARDING_URL =
 const BENEFITS = [
     {
         icon: CreditCard,
-        title: '集客・予約・決済はすべて丸投げ',
+        title: '予約管理・事前決済・チャットをWebで完結',
         description:
-            '個人レッスンで一番大変な集客、日程調整、事前決済、キャンセル対応までシステムが代行。あなたは「教えること」に集中できます。',
+            '予約受付、クレジットカード事前決済、保護者様との連絡チャットをシステム上で完結できます。面倒な事務手続きの負担を減らし、指導準備に時間を使えます。',
     },
     {
         icon: CalendarClock,
@@ -62,9 +63,9 @@ const BENEFITS = [
     },
     {
         icon: Sparkles,
-        title: '初期パートナー限定の優先案内',
+        title: '初期パートナーとしてのプロフィール掲載と運用サポート',
         description:
-            'ローンチ初期にご登録いただいた本人確認済みコーチには、対応エリアのお子さま・保護者様からのレッスン依頼を優先的にご案内します。',
+            '初期パートナーとしてご登録・本人確認を完了いただいたコーチは、対応エリアの公開ページに掲載されます。出品内容やプロフィール作成も運営が個別にサポートします。',
     },
 ];
 
@@ -105,7 +106,7 @@ const COACH_FAQS = [
     },
     {
         q: '報酬はいつ、どのように支払われますか？',
-        a: '報酬は月末締め・翌月10日に、登録いただいた銀行口座へ運営からお振込みします。将来的にはStripe Connectによる自動送金への移行を予定しています。',
+        a: 'レッスン終了時刻経過後の完了報告により Stripe Connect で即時送金（Transfer）が作成され、毎月10日に登録口座へ自動入金されます（システム利用料25%、コーチ報酬75%）。',
     },
     {
         q: '本業や学業と両立できますか？週末だけでも大丈夫ですか？',
@@ -125,7 +126,7 @@ const COACH_FAQS = [
     },
     {
         q: '日本版DBS（こども性暴力防止法）への対応はどうなっていますか？',
-        a: 'キッズコーチナビは、2026年12月25日施行の日本版DBS（こども性暴力防止法）について、民間教育事業者としての政府の認定取得を目指して準備を進めています。あわせて、全コーチを対象に、こども家庭庁の標準動画と確認テストによる研修の実施を予定しています。',
+        a: 'キッズコーチナビは、2026年12月25日施行の日本版DBS（こども性暴力防止法）の趣旨を踏まえ、対象事業該当性の確認を進めるとともに、全コーチを対象としたこども家庭庁標準動画・確認テストによる研修および自主安全基準の整備を推進しています。',
     },
     {
         q: '資格がなくても登録できますか？',
@@ -169,13 +170,13 @@ export default function CoachRecruitPage() {
                         </span>
                     </Link>
 
-                    <a
-                        href={ONBOARDING_URL}
+                    <CoachRecruitCtaLink
+                        baseUrl={ONBOARDING_URL}
                         className="inline-flex items-center justify-center gap-1.5 rounded-full bg-[#F26B5B] hover:bg-[#E05A4A] px-4 py-2 text-xs sm:text-sm font-bold text-white shadow-xs transition-colors whitespace-nowrap shrink-0"
                     >
                         <span>コーチ登録へ</span>
                         <ArrowRight className="h-3.5 w-3.5 shrink-0" />
-                    </a>
+                    </CoachRecruitCtaLink>
                 </div>
             </header>
 
@@ -203,19 +204,19 @@ export default function CoachRecruitPage() {
                         <br className="hidden sm:inline" />
                         お子さまの成長を願う保護者をつなぐ個別指導サービスです。
                         <br />
-                        集客や決済はすべてお任せで、週末1コマから指導できます。
+                        予約管理やクレジットカード決済はWebシステムで完結し、週末1コマから指導を始められます。
                         <br />
                         対応エリアは東京都内の世田谷区・目黒区・港区・渋谷区・品川区・新宿区、種目は水泳・かけっこ・体育対策です。
                     </p>
 
                     <div className="pt-2 flex flex-col sm:flex-row items-center justify-center gap-3">
-                        <a
-                            href={ONBOARDING_URL}
+                        <CoachRecruitCtaLink
+                            baseUrl={ONBOARDING_URL}
                             className="w-full sm:w-auto max-w-full px-4 sm:px-8 py-3.5 sm:py-4 rounded-full bg-[#F26B5B] hover:bg-[#E05A4A] text-white font-bold text-xs sm:text-sm shadow-sm transition-colors whitespace-nowrap inline-flex items-center justify-center gap-2"
                         >
                             <span>本人確認済みコーチ登録へ進む（無料）</span>
                             <ArrowRight className="h-4 w-4 shrink-0" />
-                        </a>
+                        </CoachRecruitCtaLink>
                     </div>
                 </div>
             </section>
@@ -274,7 +275,7 @@ export default function CoachRecruitPage() {
                     </div>
 
                     <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                        レッスン料金は、1コマ60分 ¥5,000を下限にコーチ自身が設定できます。売上の75%がコーチの報酬、25%がプラットフォーム手数料です。手数料には、集客・予約管理・クレジットカード決済・保護者とのチャット基盤の運営が含まれます。登録料・掲載料・月額費用はかかりません。報酬はレッスン完了後に、登録いただいた銀行口座へ運営からお振込みします。
+                        レッスン料金は、1コマ60分 ¥5,000を下限にコーチ自身が設定できます（コーチご自身の出張交通費および施設入場料を見込んで設定してください）。売上の75%がコーチの報酬、25%がプラットフォーム手数料です。手数料には、システム上の予約管理・クレジットカード決済・保護者とのチャット基盤の運営が含まれます。登録料・掲載料・月額費用はかかりません。承認後に Stripe Connect で本人確認・振込口座を登録いただき、レッスン完了報告により即時送金（Transfer）が作成され、毎月10日に登録口座へ自動入金されます。
                     </p>
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 pt-1">
@@ -390,13 +391,13 @@ export default function CoachRecruitPage() {
                         下のボタンから公式の「本人確認済みコーチ登録・審査フロー」へお進みください。
                     </p>
                     <div className="pt-1 flex justify-center">
-                        <a
-                            href={ONBOARDING_URL}
+                        <CoachRecruitCtaLink
+                            baseUrl={ONBOARDING_URL}
                             className="w-full sm:w-auto max-w-full px-4 sm:px-10 py-4 rounded-full bg-[#F26B5B] hover:bg-[#E05A4A] text-white font-bold text-xs sm:text-sm shadow-sm transition-colors whitespace-nowrap inline-flex items-center justify-center gap-2"
                         >
                             <span>本人確認済みコーチ登録・審査へ進む</span>
                             <ArrowRight className="h-4 w-4 shrink-0" />
-                        </a>
+                        </CoachRecruitCtaLink>
                     </div>
                 </section>
             </main>

@@ -785,7 +785,7 @@ async function main() {
   );
   const recruitSource = fs.readFileSync(recruitPagePath, 'utf8');
   const expectedFaqAnswer =
-    '報酬は月末締め・翌月10日に、登録いただいた銀行口座へ運営からお振込みします。将来的にはStripe Connectによる自動送金への移行を予定しています。';
+    'レッスン終了時刻経過後の完了報告により Stripe Connect で即時送金（Transfer）が作成され、毎月10日に登録口座へ自動入金されます（システム利用料25%、コーチ報酬75%）。';
   assert.ok(
     recruitSource.includes(expectedFaqAnswer),
     '/coach-recruit の FAQ 回答が指定文言に更新されていること'

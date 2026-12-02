@@ -12,7 +12,17 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: '*',
-        allow: ['/', '/sports/', '/coaches/'],
+        allow: [
+          '/',
+          '/sports/',
+          '/coaches/',
+          '/coach-recruit',
+          '/faq',
+          '/terms',
+          '/privacy',
+          '/tokushoho',
+          '/contact',
+        ],
         disallow: [
           '/admin/',
           '/api/',

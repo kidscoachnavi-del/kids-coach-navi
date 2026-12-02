@@ -186,8 +186,8 @@ export default function CoachDashboardClient({
   const [showServiceModal, setShowServiceModal] = useState(false);
   const [editingServiceId, setEditingServiceId] = useState<string | null>(null);
   const [newTitle, setNewTitle] = useState('');
-  const [newCategory, setNewCategory] = useState('かけっこ・走り方');
-  const [newAreas, setNewAreas] = useState('世田谷区、目黒区、駒沢公園周辺');
+  const [newCategory, setNewCategory] = useState('かけっこ・陸上');
+  const [newAreas, setNewAreas] = useState<string>('世田谷区、目黒区');
   const [newPrice, setNewPrice] = useState(6500);
   const [newDesc, setNewDesc] = useState('');
   const [newReq, setNewReq] = useState('');
@@ -339,8 +339,8 @@ export default function CoachDashboardClient({
   const handleOpenCreateModal = () => {
     setEditingServiceId(null);
     setNewTitle('');
-    setNewCategory('かけっこ・走り方');
-    setNewAreas('世田谷区、目黒区、駒沢公園周辺');
+    setNewCategory('かけっこ・陸上');
+    setNewAreas('世田谷区、目黒区');
     setNewPrice(6500);
     setNewDesc('');
     setNewReq('');

@@ -2,6 +2,7 @@ import React from 'react';
 import { Metadata } from 'next';
 import Link from 'next/link';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
+import KidsCoachFooter from '@/components/kids-coach/Footer';
 import { ArrowLeft } from 'lucide-react';
 
 export const metadata: Metadata = {
@@ -21,11 +22,11 @@ export default function CoachTermsPage() {
       <main className="flex-1 py-8 sm:py-12">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 space-y-6">
           <Link
-            href="/coach/dashboard"
+            href="/coach-recruit"
             className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5E5B54] hover:text-[#E3644F] transition-colors"
           >
             <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
-            <span>コーチダッシュボードへ戻る</span>
+            <span>コーチ募集ページへ戻る</span>
           </Link>
 
           <article className="bg-white rounded-3xl border border-[#EADBCC] p-6 sm:p-10 shadow-xs space-y-6 text-xs sm:text-sm leading-relaxed text-[#5E5B54]">
@@ -43,24 +44,24 @@ export default function CoachTermsPage() {
               <h2 className="font-heading text-base font-bold text-[#2C2B29]">第1条（適用・契約関係）</h2>
               <p>
                 1. 本規約は、SWIM PARTNERS（以下「当社」といいます）が運営する「キッズコーチナビ」に登録・出品するコーチ（以下「コーチ」といいます）に適用されます。<br />
-                2. コーチは独立した事業者（個人事業主等）として指導を行うものであり、当社との間に雇用関係・指揮命令関係は生じません。税務申告・保険加入等はコーチ自身の責任で行うものとします。
+                2. コーチは独立した事業者（個人事業主等）として指導を行うものであり、当社との間に雇用関係・指揮命令関係は生じません。税務申告・賠償責任保険や傷害保険への加入等はコーチ自身の責任で行うものとします。
               </p>
             </section>
 
             <section className="space-y-2">
               <h2 className="font-heading text-base font-bold text-[#2C2B29]">第2条（登録審査・本人確認コンプライアンス）</h2>
               <p>
-                1. コーチは登録時に、公開プロフィール用顔写真の登録、登録時リアルタイムカメラ撮影、および Stripe Connect を用いた本人確認・振込口座連携を完了するものとします。<br />
-                2. 当社は提出内容の目視審査を行い、承認したコーチのみにレッスン公開・受注を許可します。なりすましや虚偽申告が発覚した場合、直ちにアカウントを停止します。
+                1. コーチは情報登録時に、公開プロフィール用顔写真の登録および登録時リアルタイムカメラ撮影を行い、当社の目視審査を受けます。<br />
+                2. 当社の目視審査で承認された後、コーチダッシュボードから Stripe Connect を用いた公的身分証による本人確認および振込口座連携を完了することで、プロフィールおよびレッスン枠を公開できます。なりすましや虚偽申告が発覚した場合、直ちにアカウントを停止します。
               </p>
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#2C2B29]">第3条（価格設定・手数料・隔週振込）</h2>
+              <h2 className="font-heading text-base font-bold text-[#2C2B29]">第3条（価格設定・手数料・毎月10日自動入金）</h2>
               <p>
-                1. コーチは最低5,000円（税込・交通費込）以上の範囲で自由にレッスン価格を設定できます。<br />
-                2. プラットフォーム手数料は受講料の25%とし、残る75%をコーチの報酬とします。<br />
-                3. 報酬は、レッスン終了時刻経過後の完了報告および保護者様の確認（または終了後48時間以内の異議なし経過）をもって確定し、Stripe Connect を通じて2週に1回（隔週）登録口座へ自動振込されます。
+                1. コーチは、コーチ自身の出張交通費および施設入場料等を見込んだ上で、最低5,000円（税込・交通費込）以上の範囲で自由にレッスン価格を設定できます（保護者様へコーチ分の交通費・入場料を別途現金請求することは禁止します）。<br />
+                2. システム利用料（プラットフォーム手数料）は受講料の25%とし、残る75%をコーチの報酬とします。<br />
+                3. 報酬は、レッスン終了時刻経過後の完了報告により Stripe Connect を通じて即時送金（Transfer）が作成され、毎月10日に登録口座へ自動入金されます。
               </p>
             </section>
 
@@ -76,11 +77,17 @@ export default function CoachTermsPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#2C2B29]">第5条（虚偽報告・中抜き行為・不適切行為の禁止）</h2>
+              <h2 className="font-heading text-base font-bold text-[#2C2B29]">第5条（安全遵守事項・通報対応・研修義務および解除）</h2>
               <p>
-                1. 指導実施前または未実施にもかかわらず指導完了報告を行う虚偽報告、および受講者との直接取引（中抜き）・個人連絡先交換を厳禁とします。<br />
-                2. お子様に対する不適切な言動・ハラスメント・不必要な身体的接触、許可されていない施設での指導、無断撮影・SNS投稿を禁止します。<br />
-                3. 違反が判明した場合、当社はアカウントの強制停止および不正取引・損害相当額の報酬留保・損害賠償請求を行うことができます。
+                1. コーチは指導にあたり、以下の安全基準を厳守するものとします。<br />
+                ・指導上やむを得ず身体接触（フォーム補助等）が必要な場合は、事前に保護者様およびお子様へ内容・部位を説明し同意を得ること。<br />
+                ・更衣室・着替え・トイレへの同行は全面禁止とし、年齢を問わず全回で保護者様の会場付近での立ち会いを確認すること。<br />
+                ・お子様の体調不良・怪我等が発生した場合は直ちに指導を中止し、保護者様への合流および必要に応じた救急要請を行うこと。<br />
+                ・指導予定の公園・プール等の施設について、営利・個人指導が許可されているか事前に確認すること。<br />
+                2. 指導実施前または未実施にもかかわらず指導完了報告を行う虚偽報告、および受講者との直接取引（中抜き）・個人連絡先交換、ハラスメント・無断撮影・SNS投稿を厳禁とします。<br />
+                3. 保護者様等からの通報または規約違反の疑いが生じた場合、当社は事実確認のためチャットログを保全し、当該チャットの一時停止、コーチ公開の一時停止、および必要に応じた受講料の返金措置を講じることができ、コーチはこれに同意します。<br />
+                4. コーチは、当社が指定する安全管理研修（日本版DBS／こども性暴力防止法に関するこども家庭庁標準動画の視聴・確認テストおよび安全遵守誓約の提出を含む）を期限内に受講するものとします。未受講の場合または関連法令上の欠格事由に該当することが判明した場合、当社は公開停止または登録解除を行うことができます。<br />
+                5. 違反が判明した場合、当社はアカウントの強制停止および不正取引・損害相当額の報酬留保・損害賠償請求を行うことができます。
               </p>
             </section>
 
@@ -93,6 +100,8 @@ export default function CoachTermsPage() {
           </article>
         </div>
       </main>
+
+      <KidsCoachFooter />
     </div>
   );
 }

@@ -240,7 +240,7 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
                 </h2>
                 <p className="text-xs text-[#5E5B54] mt-1">
                   {coaches.length > 0
-                    ? '空き枠を確認してコーチと日程調整をご相談いただけます（決定後のカード事前決済）。'
+                    ? '空き枠を選んで事前決済後、専用チャットで実施場所や詳細を調整できます（条件不合意時は実施前全額返金）。'
                     : '現在、当エリアの担当コーチを順次募集・審査しています。'}
                 </p>
               </div>
@@ -280,6 +280,22 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
                 <p>
                   下記リクエストフォームよりご希望をお寄せいただくと、対応コーチが登録され次第優先的にご案内します。
                 </p>
+                <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
+                  <Link
+                    href={`/sports/${category.slug}`}
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#2C2B29] text-white text-xs font-bold hover:bg-[#3E8E84] transition-colors"
+                  >
+                    <span>{category.name}の他エリアを見る</span>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </Link>
+                  <Link
+                    href="/coaches"
+                    className="inline-flex items-center gap-1.5 px-4 py-2 rounded-full bg-[#FDFBF7] border border-[#EADBCC] text-[#2C2B29] text-xs font-bold hover:border-[#3E8E84] transition-colors"
+                  >
+                    <span>全コーチ一覧を見る</span>
+                    <ArrowRight className="w-3.5 h-3.5" strokeWidth={1.75} />
+                  </Link>
+                </div>
                 <div>
                   <Link
                     href="/coach-recruit"
