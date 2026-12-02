@@ -180,10 +180,10 @@ export default function HeroSection({
               </div>
               <div>
                 <span className="font-mono text-[9px] tracking-[0.22em] text-slate-400 uppercase block">
-                  INSURANCE
+                  SAFETY
                 </span>
                 <span className="font-jp-serif text-sm sm:text-base font-bold text-slate-900 tracking-[0.04em]">
-                  全枠 賠償保険付
+                  本人確認済み
                 </span>
               </div>
             </div>

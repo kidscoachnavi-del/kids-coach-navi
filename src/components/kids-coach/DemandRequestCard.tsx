@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { saveDemandRequest } from '@/lib/demand-requests';
 import { Send, CheckCircle2, Sparkles } from 'lucide-react';
 
@@ -10,12 +10,11 @@ interface DemandRequestCardProps {
 }
 
 const SUGGESTED_SPORTS = [
-  '跳び箱・マット運動',
-  '自転車（補助輪外し）',
-  'なわとび・二重跳び',
-  '鉄棒・逆上がり',
   '水泳・クロール',
   'かけっこ・走り方',
+  '跳び箱・マット運動',
+  '鉄棒・逆上がり',
+  'なわとび・二重跳び',
 ];
 
 /**
@@ -31,23 +30,6 @@ export default function DemandRequestCard({
   const [contactEmail, setContactEmail] = useState('');
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [showDemoTools, setShowDemoTools] = useState(
-    process.env.NODE_ENV !== 'production'
-  );
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('demo') === '1') setShowDemoTools(true);
-    }
-  }, []);
-
-  const handleApplyTestTaro = () => {
-    setContactEmail('test_taro@wellne.example.com');
-    if (!note) {
-      setNote('単発60分で基礎から優しく教えてほしいです（会員番号0035・テスト太郎）');
-    }
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,16 +73,6 @@ export default function DemandRequestCard({
             ご希望条件をお送りいただくと、対応可能な本人確認済みコーチの募集・優先手配に活用し、見つかり次第ご案内します。
           </p>
         </div>
-
-        {!submitted && showDemoTools && (
-          <button
-            type="button"
-            onClick={handleApplyTestTaro}
-            className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-[#FDFBF7] border border-[#EADBCC] hover:border-[#3E8E84] text-[#3E8E84] transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
-          >
-            テスト太郎（0035）を入力
-          </button>
-        )}
       </div>
 
       {submitted ? (
@@ -159,7 +131,7 @@ export default function DemandRequestCard({
                 id="demand-sport"
                 type="text"
                 required
-                placeholder="例: 自転車の補助輪外し、跳び箱"
+                placeholder="例: 水泳・クロール、跳び箱"
                 value={sportName}
                 onChange={(e) => setSportName(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"
@@ -174,7 +146,7 @@ export default function DemandRequestCard({
                 id="demand-area"
                 type="text"
                 required
-                placeholder="例: 世田谷区、練馬区"
+                placeholder="例: 世田谷区、目黒区"
                 value={areaName}
                 onChange={(e) => setAreaName(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"
@@ -188,7 +160,7 @@ export default function DemandRequestCard({
               <input
                 id="demand-email"
                 type="email"
-                placeholder="example@wellne.jp"
+                placeholder="example@email.com"
                 value={contactEmail}
                 onChange={(e) => setContactEmail(e.target.value)}
                 className="w-full h-10 px-3 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"

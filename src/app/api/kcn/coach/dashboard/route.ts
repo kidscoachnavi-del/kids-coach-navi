@@ -99,9 +99,8 @@ export async function POST(req: NextRequest) {
         ? body.targetAreas.filter((a: unknown): a is string => typeof a === 'string' && a.trim().length > 0)
         : [];
       const price = Number(body.price);
-      const durationMinutes = [60, 90, 120].includes(Number(body.durationMinutes))
-        ? Number(body.durationMinutes)
-        : 60;
+      // 12月はレッスン枠を60分固定とする
+      const durationMinutes = 60;
       const description =
         typeof body.description === 'string' ? body.description.trim() : '';
       const requirements =
@@ -214,7 +213,19 @@ export async function POST(req: NextRequest) {
       if (Number.isNaN(startIso.getTime())) {
         return NextResponse.json({ error: '日時の形式が正しくありません。' }, { status: 400 });
       }
-      const endIso = new Date(startIso.getTime() + 60 * 60 * 1000);
+      const { data: targetService } = await admin
+        .from('kcn_services')
+        .select('duration_minutes')
+        .eq('id', serviceId)
+        .eq('coach_id', coachId)
+        .maybeSingle();
+      const slotDurationMinutes =
+        targetService?.duration_minutes && targetService.duration_minutes > 0
+          ? targetService.duration_minutes
+          : 60;
+      const endIso = new Date(
+        startIso.getTime() + slotDurationMinutes * 60 * 1000
+      );
 
       const { data: createdSlot, error: slotErr } = await admin
         .from('kcn_service_slots')

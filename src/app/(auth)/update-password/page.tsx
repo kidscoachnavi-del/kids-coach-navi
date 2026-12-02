@@ -5,14 +5,17 @@ import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/com
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { updatePassword } from '@/app/actions/auth'
-import { useState } from 'react'
-import { Eye, EyeOff } from 'lucide-react'
+import { Suspense, useState } from 'react'
+import { useSearchParams } from 'next/navigation'
+import { Eye, EyeOff, Loader2 } from 'lucide-react'
 
-export default function UpdatePasswordPage() {
+function UpdatePasswordForm() {
     const [error, setError] = useState<string | null>(null)
     const [loading, setLoading] = useState(false)
     const [showPassword, setShowPassword] = useState(false)
     const [showConfirmPassword, setShowConfirmPassword] = useState(false)
+    const searchParams = useSearchParams()
+    const redirectTo = searchParams.get('redirectTo') || ''
 
     const handleSubmit = async (formData: FormData) => {
         setLoading(true)
@@ -23,7 +26,6 @@ export default function UpdatePasswordPage() {
             setError(result.error)
             setLoading(false)
         }
-        // If success, redirect happens on server
     }
 
     return (
@@ -37,6 +39,7 @@ export default function UpdatePasswordPage() {
                 </CardHeader>
                 <CardContent>
                     <form action={handleSubmit} className="space-y-4">
+                        <input type="hidden" name="redirectTo" value={redirectTo} />
                         <div className="space-y-2">
                             <Label htmlFor="password">新しいパスワード</Label>
                             <div className="relative">
@@ -103,5 +106,17 @@ export default function UpdatePasswordPage() {
                 </CardContent>
             </Card>
         </div>
+    )
+}
+
+export default function UpdatePasswordPage() {
+    return (
+        <Suspense fallback={
+            <div className="flex items-center justify-center min-h-screen bg-[#FDFBF7]">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+        }>
+            <UpdatePasswordForm />
+        </Suspense>
     )
 }
