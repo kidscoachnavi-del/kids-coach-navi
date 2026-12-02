@@ -50,3 +50,7 @@ next-env.d.ts
 *.code-workspace
 supabase/.temp/
 scripts/*.json
+
+# local dev and deploy logs
+.next_dev*.log
+vercel_logs*.txt
