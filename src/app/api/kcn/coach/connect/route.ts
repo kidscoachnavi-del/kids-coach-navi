@@ -1,15 +1,22 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { stripe } from '@/lib/stripe';
+import { stripe, hasStripeSecretKey } from '@/lib/stripe';
+import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  createOrResumeCoachConnectOnboarding,
+  createSupabaseConnectDbAdapter,
+} from '@/lib/kcn-stripe-connect';
 
 /**
- * コーチ用 Stripe Connect（Express）アカウント連携・Onboarding URL発行API
- * 身分証・銀行口座管理はすべて Stripe 側で行い、出金スケジュールは
- * 隔週（2週に1回）のプラットフォーム一括送金制御のため manual に設定する
+ * コーチ用 Stripe Connect アカウント連携・Account Link 再発行 API
+ * - 管理者承認済み（review_status = 'approved'）のコーチのみ開始・再開可能
+ * - アカウント作成は Stripe 推奨の controller プロパティ（Express相当・手数料/損失プラットフォーム負担）を使用
+ * - 出金スケジュールは月次（monthly_anchor = 10）に設定
+ * - Account Link は開くたびに毎回新規発行する
  */
 export async function POST(req: NextRequest) {
   if (
-    !process.env.STRIPE_SECRET_KEY ||
+    !hasStripeSecretKey() ||
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.SUPABASE_SERVICE_ROLE_KEY
   ) {
@@ -20,133 +27,80 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const { coachId, email, displayName } = (await req.json()) as {
+    const body = (await req.json().catch(() => ({}))) as {
       coachId?: string;
       email?: string;
-      displayName?: string;
     };
 
-    if (!coachId && !email) {
+    const supabaseAuth = await createClient();
+    const {
+      data: { user },
+      error: authErr,
+    } = await supabaseAuth.auth.getUser();
+
+    if (authErr || !user) {
       return NextResponse.json(
-        { error: 'coachId またはメールアドレスを指定してください。' },
-        { status: 400 }
+        { error: 'ログインが必要です。' },
+        { status: 401 }
       );
     }
 
-    const supabase = createAdminClient();
+    const admin = createAdminClient();
+    const { data: kcnUser } = await admin
+      .from('kcn_users')
+      .select('id, role, email')
+      .eq('id', user.id)
+      .maybeSingle();
+
+    const isAdmin =
+      user.email?.toLowerCase() === 'info@swim-partners.com' ||
+      kcnUser?.role === 'admin';
+
+    const requestedCoachId =
+      typeof body.coachId === 'string' && body.coachId.trim()
+        ? body.coachId.trim()
+        : '';
+
+    const targetCoachId = isAdmin && requestedCoachId ? requestedCoachId : user.id;
+
+    if (!isAdmin && requestedCoachId && requestedCoachId !== user.id) {
+      return NextResponse.json(
+        { error: 'ご自身のコーチアカウントのみ連携できます。' },
+        { status: 403 }
+      );
+    }
+
     const appUrl =
       process.env.NEXT_PUBLIC_APP_URL ||
       req.nextUrl.origin ||
       'https://kids-coach-navi.com';
 
-    let profile: { id: string; stripe_account_id: string | null } | null = null;
+    const db = createSupabaseConnectDbAdapter(admin);
+    const result = await createOrResumeCoachConnectOnboarding({
+      coachId: targetCoachId,
+      emailHint:
+        typeof body.email === 'string' && body.email.trim()
+          ? body.email.trim()
+          : targetCoachId === user.id
+            ? user.email || kcnUser?.email || undefined
+            : undefined,
+      appUrl,
+      db,
+      stripeClient: stripe,
+    });
 
-    if (coachId) {
-      const { data } = await supabase
-        .from('kcn_coach_profiles')
-        .select('id, stripe_account_id')
-        .eq('id', coachId)
-        .maybeSingle();
-      profile = data;
-    }
-
-    if (!profile && email) {
-      const { data: userByEmail } = await supabase
-        .from('kcn_users')
-        .select('id')
-        .eq('email', email.trim())
-        .maybeSingle();
-
-      let targetId = userByEmail?.id;
-      if (!targetId) {
-        const { data: authCreated } = await supabase.auth.admin.createUser({
-          email: email.trim(),
-          email_confirm: true,
-          user_metadata: { name: displayName || '新規コーチ', role: 'coach' },
-        });
-        if (authCreated?.user) {
-          targetId = authCreated.user.id;
-          await supabase.from('kcn_users').insert({
-            id: targetId,
-            role: 'coach',
-            name: displayName || '新規コーチ',
-            email: email.trim(),
-          });
-        }
-      }
-
-      if (targetId) {
-        const { data: existingProf } = await supabase
-          .from('kcn_coach_profiles')
-          .select('id, stripe_account_id')
-          .eq('id', targetId)
-          .maybeSingle();
-
-        if (existingProf) {
-          profile = existingProf;
-        } else {
-          const { data: insertedProf } = await supabase
-            .from('kcn_coach_profiles')
-            .insert({
-              id: targetId,
-              display_name: displayName || '新規コーチ',
-              title: '申請中コーチ',
-              avatar_url: '',
-              compliance_selfie_path: '',
-              selfie_captured_at: new Date().toISOString(),
-              review_status: 'pending_review',
-            })
-            .select('id, stripe_account_id')
-            .single();
-          profile = insertedProf;
-        }
-      }
-    }
-
-    if (!profile) {
+    if (!result.ok) {
       return NextResponse.json(
-        { error: 'コーチプロフィールが見つかりません。メールアドレスをご入力ください。' },
-        { status: 404 }
+        { error: result.error },
+        { status: result.httpStatus }
       );
     }
 
-    const resolvedCoachId = profile.id;
-
-    let accountId = profile.stripe_account_id;
-    if (!accountId) {
-      const account = await stripe.accounts.create({
-        type: 'express',
-        country: 'JP',
-        email,
-        capabilities: {
-          transfers: { requested: true },
-        },
-        settings: {
-          payouts: {
-            // 2週に1回（隔週）の自動バッチ振込で制御するため manual に設定
-            schedule: { interval: 'manual' },
-          },
-        },
-        metadata: { kcn_coach_id: resolvedCoachId },
-      });
-      accountId = account.id;
-      await supabase
-        .from('kcn_coach_profiles')
-        .update({ stripe_account_id: accountId })
-        .eq('id', resolvedCoachId);
-    }
-
-    const accountLink = await stripe.accountLinks.create({
-      account: accountId,
-      refresh_url: `${appUrl}/coach/onboarding`,
-      return_url: `${appUrl}/coach/dashboard`,
-      type: 'account_onboarding',
-    });
-
     return NextResponse.json({
-      coachId: resolvedCoachId,
-      accountId,
-      onboardingUrl: accountLink.url,
+      coachId: result.coachId,
+      accountId: result.accountId,
+      connectStatus: result.connectStatus,
+      onboardingUrl: result.onboardingUrl,
     });
   } catch (err) {
     console.error('kcn coach connect error:', err);

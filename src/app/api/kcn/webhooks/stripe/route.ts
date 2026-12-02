@@ -1,16 +1,27 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { stripe } from '@/lib/stripe';
+import { stripe, hasStripeSecretKey } from '@/lib/stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
+import {
+  canCoachPublishOrConfirmBooking,
+  createSupabaseConnectDbAdapter,
+  handleChargeRefundedWebhook,
+  syncCoachConnectStatusFromAccount,
+} from '@/lib/kcn-stripe-connect';
 import Stripe from 'stripe';
 
 /**
  * キッズコーチナビ用 Stripe Webhook 受信エンドポイント
- * - checkout.session.completed: 予約確定・空き枠確保・統合チャットルーム作成
- * - account.updated: Stripe Connect による本人確認・振込口座有効化の同期
+ * - checkout.session.completed: 予約確定（connect_status = 'active' を確認）・空き枠確保・統合チャットルーム作成
+ * - account.updated: charges_enabled / payouts_enabled / details_submitted から connect_status を導出して同期
+ * - charge.refunded: Stripe ダッシュボード等からの返金時に Transfer Reversal 試行、失敗時は要手動対応フラグ記録
  */
 export async function POST(req: NextRequest) {
-  const webhookSecret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!webhookSecret || !process.env.STRIPE_SECRET_KEY) {
+  const webhookSecrets = [
+    process.env.STRIPE_WEBHOOK_SECRET,
+    process.env.STRIPE_CONNECT_WEBHOOK_SECRET,
+  ].filter((s): s is string => Boolean(s && s.trim().length > 0));
+
+  if (webhookSecrets.length === 0 || !hasStripeSecretKey()) {
     return NextResponse.json(
       { error: 'Stripe Webhook 環境変数が未設定です。' },
       { status: 503 }
@@ -22,16 +33,24 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Missing signature' }, { status: 400 });
   }
 
-  let event: Stripe.Event;
-  try {
-    const rawBody = await req.text();
-    event = stripe.webhooks.constructEvent(rawBody, signature, webhookSecret);
-  } catch (err) {
-    console.error('kcn webhook signature verification failed:', err);
+  const rawBody = await req.text();
+  let event: Stripe.Event | null = null;
+  let lastVerifyErr: unknown = null;
+  for (const secret of webhookSecrets) {
+    try {
+      event = stripe.webhooks.constructEvent(rawBody, signature, secret);
+      break;
+    } catch (err) {
+      lastVerifyErr = err;
+    }
+  }
+  if (!event) {
+    console.error('kcn webhook signature verification failed:', lastVerifyErr);
     return NextResponse.json({ error: 'Invalid signature' }, { status: 400 });
   }
 
   const supabase = createAdminClient();
+  const db = createSupabaseConnectDbAdapter(supabase);
 
   try {
     if (event.type === 'checkout.session.completed') {
@@ -40,16 +59,51 @@ export async function POST(req: NextRequest) {
       const slotId = session.metadata?.kcn_slot_id;
       const parentId = session.metadata?.kcn_parent_id;
       const coachId = session.metadata?.kcn_coach_id;
+      const paymentIntentId =
+        typeof session.payment_intent === 'string'
+          ? session.payment_intent
+          : session.payment_intent?.id || null;
+
+      // 決定事項1: 予約の確定は connect_status = 'active'（かつ review_status = 'approved'）を条件とする
+      let canConfirm = true;
+      if (coachId) {
+        const coach = await db.getCoachById(coachId);
+        canConfirm = canCoachPublishOrConfirmBooking(coach);
+      } else if (bookingId) {
+        const existingBooking = await db.getBookingById(bookingId);
+        if (existingBooking) {
+          const coach = await db.getCoachById(existingBooking.coach_id);
+          canConfirm = canCoachPublishOrConfirmBooking(coach);
+        }
+      }
+
+      if (!canConfirm) {
+        console.warn(
+          '[KCN Webhook] Coach is not active on Stripe Connect; keeping booking unconfirmed:',
+          { bookingId, coachId, paymentIntentId }
+        );
+        if (bookingId && paymentIntentId) {
+          await supabase
+            .from('kcn_bookings')
+            .update({
+              stripe_payment_intent_id: paymentIntentId,
+            })
+            .eq('id', bookingId)
+            .eq('status', 'pending');
+        }
+        return NextResponse.json({
+          received: true,
+          confirmed: false,
+          reason: 'coach_connect_not_active',
+        });
+      }
 
       if (bookingId) {
         await supabase
           .from('kcn_bookings')
           .update({
             status: 'confirmed',
-            stripe_payment_intent_id:
-              typeof session.payment_intent === 'string'
-                ? session.payment_intent
-                : null,
+            stripe_payment_intent_id: paymentIntentId,
           })
           .eq('id', bookingId)
           .eq('status', 'pending');
@@ -70,12 +124,25 @@ export async function POST(req: NextRequest) {
       }
     } else if (event.type === 'account.updated') {
       const account = event.data.object as Stripe.Account;
-      await supabase
-        .from('kcn_coach_profiles')
-        .update({
-          stripe_payouts_enabled: Boolean(account.payouts_enabled),
-        })
-        .eq('stripe_account_id', account.id);
+      await syncCoachConnectStatusFromAccount({
+        account,
+        db,
+      });
+    } else if (event.type === 'charge.refunded') {
+      const charge = event.data.object as Stripe.Charge;
+      const paymentIntentId =
+        typeof charge.payment_intent === 'string'
+          ? charge.payment_intent
+          : charge.payment_intent?.id || null;
+      const refundId = charge.refunds?.data?.[0]?.id || null;
+      await handleChargeRefundedWebhook({
+        paymentIntentId,
+        bookingIdHint: charge.metadata?.kcn_booking_id || null,
+        refundId,
+        isFullRefund: Boolean(charge.refunded),
+        db,
+        stripeClient: stripe,
+      });
     }
 
     return NextResponse.json({ received: true });

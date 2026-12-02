@@ -11,6 +11,7 @@ import {
   mapSportToSlugs,
   sanitizeCoachAreas,
 } from '@/lib/kcn-sport-matching';
+import { canCoachPublishOrConfirmBooking } from '@/lib/kcn-stripe-connect';
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
@@ -164,7 +165,16 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
       };
     });
 
-    const slots: AvailableSlot[] = (dbSlots || []).map(toAvailableSlot);
+    // 決定事項1: プロフィール公開は review_status='approved' 時点（変更なし）、空き枠公開は connect_status='active' を条件とする
+    const activeConnectCoachIds = new Set(
+      dbCoaches
+        .filter((c) => canCoachPublishOrConfirmBooking(c))
+        .map((c) => c.id as string)
+    );
+
+    const slots: AvailableSlot[] = (dbSlots || [])
+      .filter((row) => activeConnectCoachIds.has(row.coach_id))
+      .map(toAvailableSlot);
 
     return { coaches, slots, fromDatabase: true };
   } catch (err) {

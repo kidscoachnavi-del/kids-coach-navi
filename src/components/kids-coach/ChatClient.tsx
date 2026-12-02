@@ -49,15 +49,18 @@ function formatSlotLabel(startRaw?: string, endRaw?: string): string {
 
 /** 予約の日程ステータスと決済ステータスを一元的に判定して返す */
 function getBookingMeta(booking: Booking, paidInSession: boolean) {
+  const isCancelled = booking.status === 'cancelled';
   const isPaid =
-    paidInSession ||
-    Boolean(booking.stripe_payment_intent_id) ||
-    booking.status === 'confirmed' ||
-    booking.status === 'completion_reported' ||
-    booking.status === 'completed';
+    !isCancelled &&
+    (paidInSession ||
+      Boolean(booking.stripe_payment_intent_id) ||
+      booking.status === 'confirmed' ||
+      booking.status === 'completion_reported' ||
+      booking.status === 'completed');
 
-  const scheduleStatus =
-    booking.status === 'completed'
+  const scheduleStatus = isCancelled
+    ? { label: 'キャンセル済', className: 'bg-rose-50 text-rose-700' }
+    : booking.status === 'completed'
       ? { label: '受講完了', className: 'bg-[#FCE7A2]/80 text-[#2C2B29]' }
       : booking.status === 'completion_reported'
         ? { label: '確認保留中', className: 'bg-[#E3644F]/15 text-[#E3644F]' }
@@ -65,9 +68,11 @@ function getBookingMeta(booking: Booking, paidInSession: boolean) {
           ? { label: '日程確定', className: 'bg-[#D2E7DF]/75 text-[#3E8E84]' }
           : { label: '日程調整中', className: 'bg-[#F3EFE8] text-[#5E5B54]' };
 
-  const paymentStatus = isPaid
-    ? { label: '支払い完了', className: 'bg-[#3E8E84] text-white' }
-    : { label: '未決済', className: 'bg-[#FCE7A2] text-[#8A5A00]' };
+  const paymentStatus = isCancelled
+    ? { label: '返金・取消済', className: 'bg-rose-100 text-rose-700' }
+    : isPaid
+      ? { label: '支払い完了', className: 'bg-[#3E8E84] text-white' }
+      : { label: '未決済', className: 'bg-[#FCE7A2] text-[#8A5A00]' };
 
   return { isPaid, scheduleStatus, paymentStatus };
 }

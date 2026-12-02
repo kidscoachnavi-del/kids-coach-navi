@@ -1,38 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendKcnMail, KCN_CONTACT_EMAIL } from '@/lib/kcn-email';
 import { resolveCoachApplicationNumber } from '@/lib/kcn-application-number';
-
-async function assertAdmin() {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error,
-  } = await supabase.auth.getUser();
-  if (error || !user) {
-    return { ok: false as const, status: 401, userId: null };
-  }
-
-  const isAdminEmail = user.email?.toLowerCase() === 'info@swim-partners.com';
-  const adminClient = createAdminClient();
-  const [{ data: kcnUser }, { data: profile }] = await Promise.all([
-    adminClient.from('kcn_users').select('role').eq('id', user.id).maybeSingle(),
-    adminClient.from('profiles').select('role').eq('id', user.id).maybeSingle(),
-  ]);
-
-  if (!isAdminEmail && kcnUser?.role !== 'admin' && profile?.role !== 'admin') {
-    return { ok: false as const, status: 403, userId: user.id };
-  }
-
-  return { ok: true as const, status: 200, userId: user.id };
-}
+import { assertKcnAdmin } from '@/lib/kcn-admin-auth';
+import { resolveEffectiveConnectStatus } from '@/lib/kcn-stripe-connect';
 
 /**
  * キッズコーチナビ 管理者用データ取得 API (GET /api/admin/kcn)
  */
 export async function GET() {
-  const auth = await assertAdmin();
+  const auth = await assertKcnAdmin();
   if (!auth.ok) {
     return NextResponse.json(
       { error: auth.status === 401 ? 'Unauthorized' : 'Forbidden' },
@@ -73,14 +50,40 @@ export async function GET() {
       const parent = userMap.get(b.parent_id);
       const coach = coachMap.get(b.coach_id);
       const service = serviceMap.get(b.service_id);
+      const coachStripeAccountId =
+        typeof coach?.stripe_account_id === 'string' && coach.stripe_account_id.trim()
+          ? coach.stripe_account_id.trim()
+          : null;
+      const coachConnectStatus = resolveEffectiveConnectStatus(coach);
+      const hasTransfer = Boolean(
+        typeof b.stripe_transfer_id === 'string' && b.stripe_transfer_id.trim()
+      );
+      const isCompletedLike =
+        b.status === 'completed' || b.status === 'completion_reported';
+      const isTransferFailed = Boolean(
+        b.transfer_error && !hasTransfer && b.status !== 'cancelled'
+      );
+      const isManualPayoutTarget = Boolean(
+        isCompletedLike &&
+          !hasTransfer &&
+          !isTransferFailed &&
+          (b.payout_method === 'manual_bank' || !coachStripeAccountId)
+      );
+
       return {
         ...b,
+        stripe_transfer_id: hasTransfer ? b.stripe_transfer_id.trim() : null,
         parent_name: parent?.name || b.student_name || '不明',
         parent_email: parent?.email || '',
         parent_phone: parent?.phone || '',
         membership_number: parent?.membership_number || '',
         coach_name: coach?.display_name || '担当コーチ',
+        coach_stripe_account_id: coachStripeAccountId,
+        coach_connect_status: coachConnectStatus,
         service_title: service?.title || 'マンツーマンレッスン',
+        is_transfer_failed: isTransferFailed,
+        is_manual_payout_target: isManualPayoutTarget,
+        reversal_manual_required: Boolean(b.reversal_manual_required),
       };
     });
 
@@ -98,10 +101,34 @@ export async function GET() {
         };
       });
 
-    const enrichedCoaches = (coaches || []).map((c) => ({
-      ...c,
-      application_number: resolveCoachApplicationNumber(c),
-    }));
+    const enrichedCoaches = (coaches || []).map((c) => {
+      const connectStatus = resolveEffectiveConnectStatus(c);
+      const stripeAccountId =
+        typeof c.stripe_account_id === 'string' && c.stripe_account_id.trim()
+          ? c.stripe_account_id.trim()
+          : null;
+      const coachBookings = enrichedBookings.filter((b) => b.coach_id === c.id);
+      const failedTransferCount = coachBookings.filter(
+        (b) => b.is_transfer_failed
+      ).length;
+      const reversalManualRequiredCount = coachBookings.filter(
+        (b) => b.reversal_manual_required
+      ).length;
+      const manualPayoutBookingCount = coachBookings.filter(
+        (b) => b.is_manual_payout_target
+      ).length;
+
+      return {
+        ...c,
+        stripe_account_id: stripeAccountId,
+        connect_status: connectStatus,
+        is_manual_payout_coach: !stripeAccountId,
+        failed_transfer_count: failedTransferCount,
+        reversal_manual_required_count: reversalManualRequiredCount,
+        manual_payout_booking_count: manualPayoutBookingCount,
+        application_number: resolveCoachApplicationNumber(c),
+      };
+    });
 
     const activeBookings = (bookings || []).filter((b) =>
       ['confirmed', 'completion_reported', 'completed'].includes(b.status)
@@ -117,6 +144,15 @@ export async function GET() {
     const awaitingPhotosCount = enrichedCoaches.filter(
       (c) => c.review_status === 'awaiting_photos'
     ).length;
+    const failedTransferCount = enrichedBookings.filter(
+      (b) => b.is_transfer_failed
+    ).length;
+    const reversalManualRequiredCount = enrichedBookings.filter(
+      (b) => b.reversal_manual_required
+    ).length;
+    const manualPayoutCount = enrichedBookings.filter(
+      (b) => b.is_manual_payout_target
+    ).length;
 
     return NextResponse.json({
       summary: {
@@ -129,6 +165,9 @@ export async function GET() {
         pendingReviewCount,
         awaitingPhotosCount,
         demandCount: (demands || []).length,
+        failedTransferCount,
+        reversalManualRequiredCount,
+        manualPayoutCount,
       },
       parents,
       coaches: enrichedCoaches,
@@ -148,7 +187,7 @@ export async function GET() {
  * コーチ目視審査ステータス更新 API (PATCH /api/admin/kcn)
  */
 export async function PATCH(req: NextRequest) {
-  const auth = await assertAdmin();
+  const auth = await assertKcnAdmin();
   if (!auth.ok) {
     return NextResponse.json(
       { error: auth.status === 401 ? 'Unauthorized' : 'Forbidden' },

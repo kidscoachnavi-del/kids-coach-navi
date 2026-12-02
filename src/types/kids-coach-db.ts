@@ -17,14 +17,23 @@ export type CoachReviewStatus =
   | 'approved'
   | 'rejected';
 
+export type CoachConnectStatus =
+  | 'not_started'
+  | 'onboarding'
+  | 'active'
+  | 'restricted';
+
+export type BookingPayoutMethod = 'stripe_connect' | 'manual_bank';
+
 export interface CoachProfile {
   id: string;
   display_name: string;
   title: string;
   avatar_url: string | null;
   bio: string;
-  stripe_account_id?: string;
+  stripe_account_id?: string | null;
   stripe_payouts_enabled: boolean;
+  connect_status?: CoachConnectStatus;
   avg_rating: number;
   total_completed_lessons: number;
   application_number?: string | null;
@@ -87,8 +96,19 @@ export interface Booking {
   total_amount: number;
   platform_fee: number; // 25% (株式会社Wellne)
   coach_payout: number; // 75% (コーチ受取)
-  stripe_payment_intent_id?: string;
-  stripe_transfer_id?: string;
+  stripe_payment_intent_id?: string | null;
+  stripe_transfer_id?: string | null;
+  transfer_created_at?: string | null;
+  transfer_attempted_at?: string | null;
+  transfer_error?: string | null;
+  payout_method?: BookingPayoutMethod | null;
+  stripe_transfer_reversal_id?: string | null;
+  reversal_manual_required?: boolean;
+  reversal_error?: string | null;
+  stripe_refund_id?: string | null;
+  refunded_at?: string | null;
+  completion_reported_at?: string | null;
+  completed_at?: string | null;
   student_name?: string;
   student_age?: string;
   notes?: string;
