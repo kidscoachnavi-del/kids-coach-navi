@@ -25,14 +25,14 @@ import {
 } from 'lucide-react';
 
 type ViewportMode = 'desktop' | 'tablet' | 'mobile';
-type SportKey = 'kakekko' | 'swimming' | 'iron-bar' | 'jump-rope';
+type SportKey = 'kakekko' | 'swimming' | 'iron-bar';
 
 const SPORT_TABS: Record<
   SportKey,
   { sportLabel: string; sportSlug: string; keywords: string[] }
 > = {
   kakekko: {
-    sportLabel: 'かけっこ',
+    sportLabel: 'かけっこ・陸上',
     sportSlug: 'running',
     keywords: ['かけっこ', '走り', '陸上', 'running'],
   },
@@ -42,14 +42,9 @@ const SPORT_TABS: Record<
     keywords: ['水泳', 'スイミング', '泳', 'swimming'],
   },
   'iron-bar': {
-    sportLabel: '逆上がり・鉄棒',
+    sportLabel: '学校体育対策',
     sportSlug: 'school-pe',
-    keywords: ['鉄棒', '逆上がり', '体操', '学校体育', 'school-pe'],
-  },
-  'jump-rope': {
-    sportLabel: 'なわとび',
-    sportSlug: 'school-pe',
-    keywords: ['なわとび', '縄跳び', '体育', 'school-pe'],
+    keywords: ['鉄棒', '逆上がり', '跳び箱', 'なわとび', '縄跳び', '体操', '体育', 'school-pe'],
   },
 };
 
@@ -173,28 +168,28 @@ const FAQ_ITEMS: FaqItem[] = [
     category: '予約・お支払い',
     question: '予約の流れとお支払いのタイミングを教えてください。',
     answer:
-      'コーチの空き枠を確認したあと、専用チャットで希望日時や実施場所をご相談いただきます。日程と場所が決定した後にクレジットカードで事前決済を行う流れのため、当日の現金手渡しは不要です。',
+      '公開中の空き枠から日時を選んでクレジットカードで事前決済を行うと予約が確定し、サイト内の専用チャットが開きます。確定後にチャットで具体的な実施場所や待ち合わせ詳細を調整でき、万が一場所や条件が合意に至らなかった場合はレッスン実施前であれば全額返金いたします。',
   },
   {
     id: 4,
     category: '変更・キャンセル',
     question: '急な発熱や雨天時の変更・キャンセルはできますか？',
     answer:
-      '通常のご変更・キャンセルは前日正午（12:00）までキャンセル無料で対応しています。屋外レッスンにおける雨天時は、当日の開始2時間前まで無償で別日へ振り替え可能です。',
+      '通常のご変更・キャンセルは前日正午（12:00）までに専用チャットまたはお問い合わせフォーム（/contact）へご連絡いただいた場合（受信タイムスタンプ基準）に無料で対応しています。屋外レッスンにおける雨天時は、当日の開始2時間前までにご連絡いただくことで無償振替に対応します。',
   },
   {
     id: 5,
     category: '料金について',
     question: '表示されているレッスン料金以外にかかる費用はありますか？',
     answer:
-      'コーチごとに設定されたレッスン料金（税込・出張交通費込）以外の追加費用はかかりません。入会金や月会費も不要です。有料プール等を利用する場合の施設入場料のみ実費をご負担いただきます。',
+      'コーチごとに設定されたレッスン料金（税込・コーチの出張交通費およびコーチ分の施設入場料込み）以外の追加費用はかかりません。入会金や月会費も不要です。有料プール等を利用する場合の保護者様・お子様ご自身の施設入場料のみ実費をご負担いただきます。',
   },
   {
     id: 6,
-    category: 'ご見学・ご相談',
-    question: '保護者の見学や、兄弟・姉妹での受講相談はできますか？',
+    category: 'ご見学・同伴',
+    question: '保護者の見学・同伴や、兄弟・姉妹での受講相談はできますか？',
     answer:
-      '保護者様のご見学は自由です。兄弟・姉妹での同時指導や年齢に合わせた進め方については、日程調整時の専用チャットにて担当コーチへお気軽にご相談ください。',
+      'お子様の安全確保のため、年齢を問わず全回のレッスンで保護者様の会場付近での立ち会い・同伴を必須としております（単独での置き去り受講は禁止）。兄弟・姉妹での同時指導や進め方については、決済前のご相談はお問い合わせフォーム（/contact）、予約確定後は専用チャットにてご相談ください。',
   },
 ];
 
@@ -271,18 +266,22 @@ export default function HomePageClient({
   );
   const hasBookableCoaches = coachesWithAvailableSlots.length > 0;
 
-  const findCoachForSport = (sportKey: SportKey): Coach | null => {
+  const findCoachForSport = (
+    sportKey: SportKey,
+    areaName?: string
+  ): Coach | null => {
     const tab = SPORT_TABS[sportKey] || SPORT_TABS.kakekko;
     return (
-      coachesWithAvailableSlots.find((c) =>
-        tab.keywords.some(
+      coachesWithAvailableSlots.find((c) => {
+        const sportMatches = tab.keywords.some(
           (kw) =>
             c.sports.some((s) => s.includes(kw)) ||
             c.sportsSlugs.includes(tab.sportSlug)
-        )
-      ) ||
-      coachesWithAvailableSlots[0] ||
-      null
+        );
+        if (!sportMatches) return false;
+        if (!areaName) return true;
+        return c.areas.some((a) => a.includes(areaName));
+      }) || null
     );
   };
 
@@ -302,7 +301,7 @@ export default function HomePageClient({
   };
 
   const selectedTab = SPORT_TABS[selectedSport] || SPORT_TABS.kakekko;
-  const matchedCoach = findCoachForSport(selectedSport);
+  const matchedCoach = findCoachForSport(selectedSport, selectedArea);
 
   const currentCoach = matchedCoach
     ? (() => {
@@ -320,6 +319,7 @@ export default function HomePageClient({
           sportSlug: matchedCoach.sportsSlugs[0] || selectedTab.sportSlug,
           name: `${matchedCoach.name} コーチ`,
           bio: matchedCoach.title,
+          avatar: matchedCoach.avatar || '',
           rating: hasReviews ? matchedCoach.rating.toFixed(1) : null,
           reviewCount: matchedCoach.reviewCount,
           tag: `#${matchedCoach.sports[0] || selectedTab.sportLabel}`,
@@ -581,10 +581,10 @@ export default function HomePageClient({
                     チャット一覧・予約管理
                   </Link>
                   <Link
-                    href="/coach/onboarding"
+                    href="/coach-recruit"
                     className="px-3 py-1.5 rounded-lg bg-[#FDFBF7] border border-[#EADBCC] text-[#5E5B54] text-[11px]"
                   >
-                    コーチ新規登録
+                    コーチ募集・登録
                   </Link>
                   <Link
                     href="/coach/dashboard"
@@ -678,10 +678,9 @@ export default function HomePageClient({
                       onChange={(e) => handleSportChange(e.target.value as SportKey)}
                       className="w-full bg-[#FDFBF7] border border-[#EADBCC] rounded-xl p-2.5 text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] cursor-pointer"
                     >
-                      <option value="kakekko">かけっこ・走り方改善</option>
-                      <option value="iron-bar">学校体育・逆上がり・鉄棒</option>
-                      <option value="swimming">水泳・息継ぎ・25m完泳</option>
-                      <option value="jump-rope">なわとび・二重跳び</option>
+                      <option value="kakekko">かけっこ・陸上（走り方改善）</option>
+                      <option value="iron-bar">学校体育対策（鉄棒・跳び箱・なわとび等）</option>
+                      <option value="swimming">水泳（水慣れ・息継ぎ・25m完泳）</option>
                     </select>
                   </div>
                   <div>
@@ -770,7 +769,7 @@ export default function HomePageClient({
 
               {/* 種目クイック切替タブ（上の検索セレクトと連動） */}
               <div className="flex flex-wrap items-center justify-center gap-1.5 sm:gap-2 mb-5">
-                {(['kakekko', 'swimming', 'iron-bar', 'jump-rope'] as SportKey[]).map((key) => {
+                {(['kakekko', 'swimming', 'iron-bar'] as SportKey[]).map((key) => {
                   const item = SPORT_TABS[key];
                   const isActive = selectedSport === key;
                   return (
@@ -828,12 +827,21 @@ export default function HomePageClient({
 
                 {/* コーチ基本プロフィール */}
                 <div className="flex items-center gap-3.5">
-                  <div
-                    id="coach-avatar"
-                    className="w-14 h-14 rounded-2xl bg-[#FCE7A2] border border-[#2C2B29]/20 flex items-center justify-center font-heading font-bold text-sm text-[#2C2B29] shrink-0"
-                  >
-                    {currentCoach.initial}
-                  </div>
+                  {currentCoach.avatar ? (
+                    <img
+                      id="coach-avatar"
+                      src={currentCoach.avatar}
+                      alt={`${currentCoach.name}の顔写真`}
+                      className="w-14 h-14 rounded-2xl object-cover border border-[#2C2B29]/20 bg-[#FCE7A2] shrink-0"
+                    />
+                  ) : (
+                    <div
+                      id="coach-avatar"
+                      className="w-14 h-14 rounded-2xl bg-[#FCE7A2] border border-[#2C2B29]/20 flex items-center justify-center font-heading font-bold text-sm text-[#2C2B29] shrink-0"
+                    >
+                      {currentCoach.initial}
+                    </div>
+                  )}
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
                       <h3 id="coach-name" className="font-heading font-bold text-base text-[#2C2B29]">
@@ -938,25 +946,34 @@ export default function HomePageClient({
                 </div>
               </div>
               ) : (
-              <div className="bg-white rounded-3xl p-6 sm:p-8 border border-[#EADBCC] shadow-xs text-center space-y-3">
+              <div
+                id="coach-card-preview"
+                className="bg-white rounded-3xl p-6 sm:p-8 border border-[#EADBCC] shadow-xs text-center space-y-3"
+              >
                 <p className="font-heading text-sm sm:text-base font-bold text-[#2C2B29]">
-                  現在、本人確認済みコーチの審査・登録準備中です
+                  {selectedArea}の{selectedTab.sportLabel}枠は現在準備中です
                 </p>
                 <p className="text-xs text-[#5E5B54] leading-relaxed">
-                  審査を通過した本人確認済みコーチが公開され次第、こちらから空き枠の確認・ご予約が可能になります。
+                  他の対応エリアまたは公開中の全コーチ一覧から空き枠をご確認いただけます。
                 </p>
                 <div className="pt-1 flex flex-wrap justify-center gap-2.5">
                   <Link
                     href={`/sports/${selectedTab.sportSlug}`}
                     className="px-4 py-2 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold transition-colors"
                   >
-                    {selectedTab.sportLabel}の対応エリアを見る
+                    {selectedTab.sportLabel}の他エリアを見る
                   </Link>
                   <Link
-                    href="/coach/onboarding"
+                    href="/coaches"
+                    className="px-4 py-2 rounded-full bg-[#2C2B29] hover:bg-[#E3644F] text-white text-xs font-bold transition-colors"
+                  >
+                    公開中の全コーチを見る
+                  </Link>
+                  <Link
+                    href="/coach-recruit"
                     className="px-4 py-2 rounded-full border border-[#EADBCC] bg-[#FDFBF7] hover:border-[#E3644F] text-[#2C2B29] text-xs font-bold transition-colors"
                   >
-                    コーチ新規登録はこちら
+                    コーチ募集・登録はこちら
                   </Link>
                 </div>
               </div>
@@ -1515,7 +1532,7 @@ export default function HomePageClient({
                       {[
                         '入会金・月会費はかかりません',
                         'コーチの出張交通費も込み',
-                        '日程決定後のカード事前決済',
+                        '安心のカード事前決済（条件不合意時は全額返金）',
                         '前日正午までキャンセル無料',
                       ].map((point) => (
                         <div
@@ -1558,27 +1575,27 @@ export default function HomePageClient({
                       [
                         {
                           step: '01',
-                          title: '空き枠を確認する',
-                          desc: '種目や希望エリアからコーチを選び、公開中の空き状況をチェックします。',
+                          title: '空き枠を確認・選択する',
+                          desc: '種目や希望エリアからコーチを選び、希望日時の空き枠を選択します。',
                           badgeBg: 'bg-[#E3644F] text-white',
                           iconBg: 'bg-orange-50 text-[#E3644F]',
                           Icon: Search,
                         },
                         {
                           step: '02',
-                          title: 'コーチと日程調整の連絡',
-                          desc: '専用チャットで希望日時や実施場所（公園・利用可能施設）を相談します。',
+                          title: 'カード事前決済で予約確定',
+                          desc: '受講情報を入力してクレジットカードで事前決済。当日の現金手渡しは不要です。',
                           badgeBg: 'bg-[#3E8E84] text-white',
                           iconBg: 'bg-[#D2E7DF]/55 text-[#3E8E84]',
-                          Icon: MessageSquare,
+                          Icon: CreditCard,
                         },
                         {
                           step: '03',
-                          title: '決定後に事前決済で予約確定',
-                          desc: '日程と場所が決まったらカードで事前決済。当日の現金手渡しは不要です。',
+                          title: '専用チャットで場所・詳細を調整',
+                          desc: '予約確定後に開く専用チャットで実施場所や待ち合わせを相談。条件不合意時は実施前全額返金します。',
                           badgeBg: 'bg-[#D4A11D] text-white',
                           iconBg: 'bg-[#FCE7A2]/60 text-[#A87A0B]',
-                          Icon: CreditCard,
+                          Icon: MessageSquare,
                         },
                       ] as const
                     ).map(({ step, title, desc, badgeBg, iconBg, Icon }) => (

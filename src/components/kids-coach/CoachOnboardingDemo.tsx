@@ -18,6 +18,12 @@ import {
   formatJstTimestamp,
 } from '@/lib/kcn-photo-utils';
 import {
+  extractUtmFromSearchParams,
+  KcnUtmParams,
+  persistUtmToSessionStorage,
+  readUtmFromSessionStorage,
+} from '@/lib/kcn-utm';
+import {
   CheckCircle2,
   ArrowRight,
   Camera,
@@ -119,6 +125,25 @@ export default function CoachOnboardingDemo() {
   // 分割提出後の写真提出用リンク・QRコード・ポーリング状態
   const [followupSession, setFollowupSession] = useState<PhotoHandoffSession | null>(null);
   const [copiedFollowupUrl, setCopiedFollowupUrl] = useState(false);
+
+  // 流入計測用 UTM パラメータ（URLクエリ優先、なければ sessionStorage）
+  const [utmParams, setUtmParams] = useState<KcnUtmParams>({
+    utm_source: null,
+    utm_medium: null,
+    utm_campaign: null,
+  });
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const fromQuery = extractUtmFromSearchParams(window.location.search);
+    persistUtmToSessionStorage(fromQuery);
+    const stored = readUtmFromSessionStorage();
+    setUtmParams({
+      utm_source: fromQuery.utm_source ?? stored.utm_source,
+      utm_medium: fromQuery.utm_medium ?? stored.utm_medium,
+      utm_campaign: fromQuery.utm_campaign ?? stored.utm_campaign,
+    });
+  }, []);
 
   const coreAreas = AREA_LIST.filter((a) => CORE_AREA_SLUGS.includes(a.slug));
 
@@ -585,6 +610,9 @@ export default function CoachOnboardingDemo() {
           liveSelfieUrl: liveSelfieUrl || '',
           selfieTimestamp: selfieTimestamp || '',
           allowIncompletePhotos: mode === 'split',
+          utmSource: utmParams.utm_source,
+          utmMedium: utmParams.utm_medium,
+          utmCampaign: utmParams.utm_campaign,
           ...(useHandoffToken
             ? {
                 photoHandoffToken: handoffSession.token,
@@ -637,6 +665,18 @@ export default function CoachOnboardingDemo() {
 
       setIsSubmitting(false);
       setSubmittingMode(null);
+
+      // 主KPI計測用 GA4 イベント発火
+      if (typeof window !== 'undefined') {
+        const w = window as Window & { gtag?: (...args: unknown[]) => void };
+        w.gtag?.('event', 'coach_application_submit', {
+          utm_source: utmParams.utm_source || '(direct)',
+          utm_medium: utmParams.utm_medium || '(none)',
+          utm_campaign: utmParams.utm_campaign || '(none)',
+          review_status: nextReviewStatus,
+        });
+      }
+
       setIsSubmitted(true);
     } catch {
       setSubmitError('通信エラーが発生しました。時間をおいて再度お試しください。');

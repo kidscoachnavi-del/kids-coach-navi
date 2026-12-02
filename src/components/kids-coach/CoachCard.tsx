@@ -38,11 +38,19 @@ export default function CoachCard({ coach, slots = [], wide = false }: CoachCard
         }`}
       >
         <div className="flex gap-4 items-start">
-          {/* イニシャルアバター */}
+          {/* プロフィール顔写真（未設定時のみイニシャル表示） */}
           <div className="relative shrink-0">
-            <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#FCE7A2] border border-[#2C2B29]/20 flex items-center justify-center font-heading font-bold text-xl text-[#2C2B29]">
-              {coach.initial || coach.name.charAt(0)}
-            </div>
+            {coach.avatar ? (
+              <img
+                src={coach.avatar}
+                alt={`${coach.name} コーチの顔写真`}
+                className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover border border-[#2C2B29]/20 bg-[#FCE7A2]"
+              />
+            ) : (
+              <div className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl bg-[#FCE7A2] border border-[#2C2B29]/20 flex items-center justify-center font-heading font-bold text-xl text-[#2C2B29]">
+                {coach.initial || coach.name.charAt(0)}
+              </div>
+            )}
           </div>
 
           {/* 名前・肩書き・本人確認済みステータス */}
@@ -124,7 +132,7 @@ export default function CoachCard({ coach, slots = [], wide = false }: CoachCard
             <div className="space-y-1.5 pt-0.5">
               <span className="inline-flex items-center gap-1 text-[10px] font-bold text-[#8A857B]">
                 <Calendar className="w-3 h-3 text-[#E3644F]" strokeWidth={1.75} />
-                <span>直近の空き枠（日程相談可）</span>
+                <span>直近の予約可能枠（60分）</span>
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {upcomingSlots.map((slot) => (

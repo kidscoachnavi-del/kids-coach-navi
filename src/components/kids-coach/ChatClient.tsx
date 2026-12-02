@@ -877,6 +877,15 @@ export default function ChatClient({
                               <p className="hidden sm:block text-[11px] text-[#5E5B54] font-bold truncate mt-0.5">
                                 {selectedBooking.service?.title}
                               </p>
+                              <p className="text-[10px] text-[#8A857B] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span>キャンセル・日程変更は前日正午（12:00）まで無料（受信時刻基準）</span>
+                                <Link
+                                  href="/contact"
+                                  className="font-bold text-[#3E8E84] underline hover:text-[#2f7169]"
+                                >
+                                  キャンセル・振替の連絡窓口（/contact）
+                                </Link>
+                              </p>
                             </div>
                           </div>
 

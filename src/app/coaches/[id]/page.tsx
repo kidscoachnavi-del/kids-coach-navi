@@ -132,10 +132,10 @@ export default async function CoachDetailPage({ params }: CoachPageProps) {
             </div>
             <div className="text-xs sm:text-sm leading-relaxed space-y-1">
               <h4 className="font-heading font-bold text-[#2C2B29] text-base">
-                日程調整後のカード決済・安心の雨天振替制度
+                安心のカード事前決済・チャット調整＆雨天振替制度
               </h4>
               <p className="text-[#5E5B54]">
-                通常のご変更・キャンセルは前日正午までキャンセル無料です。屋外レッスンでの雨天時は開始2時間前まで無償で別日程への振替が可能です。また、クレジットカードによるオンライン事前決済のため、当日の現金手渡しは不要で安全にご利用いただけます。
+                ご希望の空き枠を選んでオンライン事前決済を行うと予約が確定し、専用チャットで実施場所や待ち合わせ詳細を調整できます（万が一条件が合意に至らなかった場合は実施前であれば全額返金いたします）。通常キャンセルは前日正午まで無料（受信時刻基準）、屋外の雨天時は開始2時間前までのご連絡で無償振替に対応します。
               </p>
             </div>
           </div>

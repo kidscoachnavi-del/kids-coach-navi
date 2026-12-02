@@ -215,12 +215,12 @@ export default function BookingCalendarSection({
             空き日程カレンダー
           </h2>
           <p className="text-xs text-[#5E5B54] mt-0.5">
-            ご希望の日付と時間帯を選ぶと、コーチへの相談・お申し込み入力へ進めます。
+            ご希望の日付と時間帯を選ぶと、受講情報入力・カード事前決済へ進めます（決済後の専用チャットで場所・詳細を調整できます）。
           </p>
         </div>
 
         <div className="flex items-center gap-2 text-xs font-bold text-[#2C2B29] bg-[#FDFBF7] px-3.5 py-2 rounded-full border border-[#EADBCC] self-start sm:self-auto whitespace-nowrap">
-          <span>空き枠を選択して相談・予約へ</span>
+          <span>空き枠を選択して予約・決済へ</span>
         </div>
       </div>
 

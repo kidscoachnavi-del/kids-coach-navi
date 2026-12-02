@@ -52,6 +52,9 @@ export interface InsertCoachApplicationInput {
   qualifications: string[] | null;
   qualification_other: string | null;
   status: CoachApplicationStatus;
+  utm_source?: string | null;
+  utm_medium?: string | null;
+  utm_campaign?: string | null;
 }
 
 export interface DbErrorLike {
@@ -151,6 +154,9 @@ export interface SubmitCoachApplicationParams {
   qualifications: string[] | null;
   qualificationOther: string | null;
   status: 'awaiting_photos' | 'pending_review';
+  utmSource?: string | null;
+  utmMedium?: string | null;
+  utmCampaign?: string | null;
   yearMonth?: string;
 }
 
@@ -212,6 +218,9 @@ export async function submitCoachApplication(
       qualifications: params.qualifications,
       qualification_other: params.qualificationOther,
       status: params.status,
+      ...(params.utmSource ? { utm_source: params.utmSource } : {}),
+      ...(params.utmMedium ? { utm_medium: params.utmMedium } : {}),
+      ...(params.utmCampaign ? { utm_campaign: params.utmCampaign } : {}),
     });
 
     if (!error && data) {
@@ -579,6 +588,37 @@ export function createSupabaseCoachApplicationDbAdapter(
         .insert(input)
         .select('*')
         .maybeSingle();
+
+      // 本番DBへ utm_* カラム追加マイグレーションが未適用の場合でも申請自体を落とさないフォールバック
+      const isMissingUtmColumn =
+        error &&
+        (input.utm_source !== undefined ||
+          input.utm_medium !== undefined ||
+          input.utm_campaign !== undefined) &&
+        (error.code === '42703' ||
+          error.code === 'PGRST204' ||
+          (error.message || '').includes('utm_'));
+
+      if (isMissingUtmColumn) {
+        const {
+          utm_source: _s,
+          utm_medium: _m,
+          utm_campaign: _c,
+          ...fallbackInput
+        } = input;
+        const retry = await supabase
+          .from('kcn_coach_applications')
+          .insert(fallbackInput)
+          .select('*')
+          .maybeSingle();
+        return {
+          data: (retry.data as CoachApplication | null) || null,
+          error: retry.error
+            ? { code: retry.error.code, message: retry.error.message }
+            : null,
+        };
+      }
+
       return {
         data: (data as CoachApplication | null) || null,
         error: error ? { code: error.code, message: error.message } : null,

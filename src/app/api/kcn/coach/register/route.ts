@@ -13,6 +13,7 @@ import {
   normalizeCoachQualificationsInput,
 } from '@/lib/kcn-coach-qualifications';
 import { evaluateCoachRegistrationIdentity } from '@/lib/kcn-auth-guards';
+import { sanitizeUtmValue } from '@/lib/kcn-utm';
 import {
   hashOpaqueToken,
   isMissingPhotoTokenTableError,
@@ -333,6 +334,9 @@ export async function POST(req: NextRequest) {
       qualifications,
       qualificationOther,
       status: reviewStatus,
+      utmSource: sanitizeUtmValue(body?.utmSource),
+      utmMedium: sanitizeUtmValue(body?.utmMedium),
+      utmCampaign: sanitizeUtmValue(body?.utmCampaign),
     });
 
     if (!appResult.ok) {

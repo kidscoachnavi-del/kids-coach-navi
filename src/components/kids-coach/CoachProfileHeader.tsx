@@ -45,10 +45,18 @@ export default function CoachProfileHeader({ coach }: CoachProfileHeaderProps) {
 
       {/* メインプロフィール情報 */}
       <div className="flex flex-col md:flex-row gap-6 md:gap-8 items-start">
-        {/* イニシャルバッジ */}
+        {/* プロフィール顔写真（未設定時のみイニシャル表示） */}
         <div className="flex flex-col items-center gap-2 mx-auto md:mx-0 shrink-0">
           <div className="relative w-24 h-24 sm:w-28 sm:h-28 rounded-2xl sm:rounded-3xl bg-[#FCE7A2] border border-[#2C2B29]/25 flex items-center justify-center font-heading font-bold text-3xl sm:text-4xl text-[#2C2B29] shadow-2xs">
-            {coach.initial || coach.name.charAt(0)}
+            {coach.avatar ? (
+              <img
+                src={coach.avatar}
+                alt={`${coach.name} コーチの顔写真`}
+                className="w-full h-full object-cover rounded-2xl sm:rounded-3xl"
+              />
+            ) : (
+              coach.initial || coach.name.charAt(0)
+            )}
             <span className="absolute -bottom-1.5 -right-1 bg-[#E3644F] text-white px-2.5 py-0.5 rounded-full text-[10px] font-bold border border-white">
               本人確認済み
             </span>

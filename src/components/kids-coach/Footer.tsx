@@ -37,7 +37,7 @@ export default function KidsCoachFooter({
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#3E8E84]" strokeWidth={2} />
-                  レッスン完了後に運営から銀行振込でお支払い
+                  レッスン完了後、Stripe Connect経由で毎月10日自動入金
                 </span>
                 <span className="inline-flex items-center gap-1.5">
                   <Check className="w-3.5 h-3.5 text-[#3E8E84]" strokeWidth={2} />
@@ -48,10 +48,10 @@ export default function KidsCoachFooter({
 
             <div className="shrink-0 w-full lg:w-auto">
               <Link
-                href="/coach/dashboard"
+                href="/coach-recruit"
                 className="w-full lg:w-auto inline-flex items-center justify-center gap-2 px-6 py-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white font-bold text-xs sm:text-sm transition-all shadow-xs"
               >
-                <span>コーチ登録・レッスン掲載へ</span>
+                <span>コーチ募集・登録へ</span>
                 <ArrowRight className="w-4 h-4" strokeWidth={1.75} />
               </Link>
             </div>
@@ -96,8 +96,8 @@ export default function KidsCoachFooter({
               <Link href="/#price" className="hover:text-[#F7D668] transition-colors">
                 料金・ご利用の流れ
               </Link>
-              <Link href="/coach/dashboard" className="hover:text-[#F7D668] transition-colors">
-                コーチ登録・レッスン掲載
+              <Link href="/coach-recruit" className="hover:text-[#F7D668] transition-colors">
+                コーチ募集・登録
               </Link>
               <Link href="/chat" className="hover:text-[#F7D668] transition-colors">
                 チャット一覧
