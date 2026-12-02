@@ -9,7 +9,7 @@ import {
   SPORT_CATEGORIES,
   AREA_LIST,
   SPORT_VISUALS,
-} from '@/data/kids-coach-mock';
+} from '@/data/kids-coach-master';
 import { ChevronRight, Check, ArrowRight, MapPin } from 'lucide-react';
 
 const SITE_URL =

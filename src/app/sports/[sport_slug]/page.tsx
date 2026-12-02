@@ -13,7 +13,7 @@ import {
   SPORT_CATEGORIES,
   AREA_LIST,
   SPORT_VISUALS,
-} from '@/data/kids-coach-mock';
+} from '@/data/kids-coach-master';
 import { ChevronRight, MapPin, Check, ArrowRight } from 'lucide-react';
 
 interface SportPageProps {

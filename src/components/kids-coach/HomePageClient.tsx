@@ -2,7 +2,7 @@
 
 import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
-import type { Coach, AvailableSlot } from '@/data/kids-coach-mock';
+import type { Coach, AvailableSlot } from '@/data/kids-coach-master';
 import {
   Monitor,
   Tablet,

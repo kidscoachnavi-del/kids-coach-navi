@@ -4,6 +4,10 @@ import { sendKcnMail, KCN_CONTACT_EMAIL } from '@/lib/kcn-email';
 import { resolveCoachApplicationNumber } from '@/lib/kcn-application-number';
 import { assertKcnAdmin } from '@/lib/kcn-admin-auth';
 import { resolveEffectiveConnectStatus } from '@/lib/kcn-stripe-connect';
+import {
+  createSupabaseCoachApplicationDbAdapter,
+  reviewCoachApplication,
+} from '@/lib/kcn-coach-applications';
 
 /**
  * キッズコーチナビ 管理者用データ取得 API (GET /api/admin/kcn)
@@ -22,6 +26,7 @@ export async function GET() {
     const [
       { data: users },
       { data: coaches },
+      { data: applications, error: applicationsErr },
       { data: services },
       { data: bookings },
       { data: demands },
@@ -29,6 +34,10 @@ export async function GET() {
       admin.from('kcn_users').select('*').order('created_at', { ascending: false }),
       admin
         .from('kcn_coach_profiles')
+        .select('*')
+        .order('created_at', { ascending: false }),
+      admin
+        .from('kcn_coach_applications')
         .select('*')
         .order('created_at', { ascending: false }),
       admin.from('kcn_services').select('id, title, price, sport_category'),
@@ -41,6 +50,10 @@ export async function GET() {
         .select('*')
         .order('created_at', { ascending: false }),
     ]);
+
+    if (applicationsErr) {
+      console.warn('[KCN Admin GET] kcn_coach_applications 取得警告:', applicationsErr.message);
+    }
 
     const userMap = new Map((users || []).map((u) => [u.id, u]));
     const coachMap = new Map((coaches || []).map((c) => [c.id, c]));
@@ -130,6 +143,30 @@ export async function GET() {
       };
     });
 
+    const enrichedApplications = (applications || []).map((app) => {
+      const publishedCoach = coachMap.get(app.coach_id);
+      const coachUser = userMap.get(app.coach_id);
+      const stripeAccountId =
+        typeof publishedCoach?.stripe_account_id === 'string' &&
+        publishedCoach.stripe_account_id.trim()
+          ? publishedCoach.stripe_account_id.trim()
+          : null;
+
+      return {
+        ...app,
+        coach_email: coachUser?.email || '',
+        has_published_profile: publishedCoach?.review_status === 'approved',
+        published_connect_status: publishedCoach
+          ? resolveEffectiveConnectStatus(publishedCoach)
+          : 'not_started',
+        stripe_account_id: stripeAccountId,
+        application_number: resolveCoachApplicationNumber({
+          id: app.coach_id,
+          application_number: app.application_number,
+        }),
+      };
+    });
+
     const activeBookings = (bookings || []).filter((b) =>
       ['confirmed', 'completion_reported', 'completed'].includes(b.status)
     );
@@ -138,11 +175,11 @@ export async function GET() {
       (sum, b) => sum + (b.platform_fee || 0),
       0
     );
-    const pendingReviewCount = enrichedCoaches.filter(
-      (c) => c.review_status === 'pending_review'
+    const pendingReviewCount = enrichedApplications.filter(
+      (a) => a.status === 'pending_review'
     ).length;
-    const awaitingPhotosCount = enrichedCoaches.filter(
-      (c) => c.review_status === 'awaiting_photos'
+    const awaitingPhotosCount = enrichedApplications.filter(
+      (a) => a.status === 'awaiting_photos'
     ).length;
     const failedTransferCount = enrichedBookings.filter(
       (b) => b.is_transfer_failed
@@ -162,6 +199,7 @@ export async function GET() {
         activeBookingsCount: activeBookings.length,
         parentCount: parents.length,
         coachCount: enrichedCoaches.length,
+        applicationCount: enrichedApplications.length,
         pendingReviewCount,
         awaitingPhotosCount,
         demandCount: (demands || []).length,
@@ -171,6 +209,7 @@ export async function GET() {
       },
       parents,
       coaches: enrichedCoaches,
+      applications: enrichedApplications,
       bookings: enrichedBookings,
       demands: demands || [],
     });
@@ -185,6 +224,8 @@ export async function GET() {
 
 /**
  * コーチ目視審査ステータス更新 API (PATCH /api/admin/kcn)
+ * - 申請レコード（kcn_coach_applications）を審査し、承認時のみ公開プロフィール（kcn_coach_profiles）を作成/更新する
+ * - 却下時は kcn_coach_applications のみを更新し、既存の公開プロフィールには一切影響させない
  */
 export async function PATCH(req: NextRequest) {
   const auth = await assertKcnAdmin();
@@ -197,83 +238,39 @@ export async function PATCH(req: NextRequest) {
 
   try {
     const body = await req.json();
-    const coachId = typeof body?.coachId === 'string' ? body.coachId : '';
+    const applicationId =
+      typeof body?.applicationId === 'string' ? body.applicationId.trim() : '';
+    const coachId = typeof body?.coachId === 'string' ? body.coachId.trim() : '';
     const action = body?.action;
     const reason = typeof body?.reason === 'string' ? body.reason.trim() : '';
 
-    if (!coachId || (action !== 'approve' && action !== 'reject')) {
+    if ((!applicationId && !coachId) || (action !== 'approve' && action !== 'reject')) {
       return NextResponse.json(
-        { error: 'coachId と action（approve / reject）を指定してください。' },
+        { error: 'applicationId（または coachId）と action（approve / reject）を指定してください。' },
         { status: 400 }
       );
     }
 
-    const nextStatus = action === 'approve' ? 'approved' : 'rejected';
     const admin = createAdminClient();
+    const appDb = createSupabaseCoachApplicationDbAdapter(admin);
 
-    // 承認時は顔写真＋リアルタイム撮影の2点が揃っていることをサーバー側でも強制チェック
-    if (action === 'approve') {
-      const { data: currentCoach, error: currentErr } = await admin
-        .from('kcn_coach_profiles')
-        .select('id, review_status, avatar_url, compliance_selfie_path')
-        .eq('id', coachId)
-        .maybeSingle();
+    const reviewResult = await reviewCoachApplication(appDb, {
+      applicationId: applicationId || null,
+      coachId: coachId || null,
+      action,
+      reviewerUserId: auth.userId,
+      reason,
+    });
 
-      if (currentErr) {
-        console.error('admin kcn PATCH precheck error:', currentErr);
-        return NextResponse.json(
-          { error: 'コーチ情報の確認に失敗しました。' },
-          { status: 500 }
-        );
-      }
-
-      if (!currentCoach) {
-        return NextResponse.json(
-          { error: '対象のコーチが見つかりません。' },
-          { status: 404 }
-        );
-      }
-
-      const hasAvatar =
-        typeof currentCoach.avatar_url === 'string' &&
-        currentCoach.avatar_url.trim().length > 0;
-      const hasSelfie =
-        typeof currentCoach.compliance_selfie_path === 'string' &&
-        currentCoach.compliance_selfie_path.trim().length > 0;
-
-      if (
-        currentCoach.review_status === 'awaiting_photos' ||
-        !hasAvatar ||
-        !hasSelfie
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              '顔写真およびリアルタイム顔撮影が揃っていないため承認できません（写真提出待ち）。',
-          },
-          { status: 400 }
-        );
-      }
-    }
-
-    const { data: updatedCoach, error } = await admin
-      .from('kcn_coach_profiles')
-      .update({
-        review_status: nextStatus,
-        reviewed_by: auth.userId,
-        reviewed_at: new Date().toISOString(),
-      })
-      .eq('id', coachId)
-      .select('*')
-      .maybeSingle();
-
-    if (error) {
-      console.error('admin kcn PATCH error:', error);
+    if (!reviewResult.ok) {
       return NextResponse.json(
-        { error: '審査ステータスの更新に失敗しました。' },
-        { status: 500 }
+        { error: reviewResult.error },
+        { status: reviewResult.status }
       );
     }
+
+    const reviewedApp = reviewResult.application;
+    const targetCoachId = reviewedApp.coach_id;
 
     // 承認・却下メール送信（送信に失敗しても審査ステータス更新自体は成功として扱う）
     let emailSent = false;
@@ -281,30 +278,27 @@ export async function PATCH(req: NextRequest) {
       const { data: coachUser } = await admin
         .from('kcn_users')
         .select('email, name')
-        .eq('id', coachId)
+        .eq('id', targetCoachId)
         .maybeSingle();
 
       let recipientEmail = coachUser?.email?.trim() || '';
       if (!recipientEmail) {
         const { data: authData } = await admin.auth.admin
-          .getUserById(coachId)
+          .getUserById(targetCoachId)
           .catch(() => ({ data: null }));
         recipientEmail = authData?.user?.email?.trim() || '';
       }
 
-      const storedAppNumber =
-        updatedCoach &&
-        typeof (updatedCoach as Record<string, unknown>).application_number === 'string'
-          ? ((updatedCoach as Record<string, unknown>).application_number as string).trim()
-          : '';
-      const applicationNumber =
-        storedAppNumber || `KCN-C-${coachId.slice(0, 8).toUpperCase()}`;
-      const displayName = updatedCoach?.display_name || coachUser?.name || 'コーチ';
+      const applicationNumber = resolveCoachApplicationNumber({
+        id: targetCoachId,
+        application_number: reviewedApp.application_number,
+      });
+      const displayName = reviewedApp.display_name || coachUser?.name || 'コーチ';
 
       if (!recipientEmail) {
         console.warn(
           '[KCN Admin Review] 申請者のメールアドレスが取得できないため通知メールをスキップしました:',
-          { coachId, action, applicationNumber }
+          { applicationId: reviewedApp.id, coachId: targetCoachId, action, applicationNumber }
         );
       } else if (action === 'approve') {
         emailSent = await sendKcnMail({
@@ -363,7 +357,8 @@ export async function PATCH(req: NextRequest) {
       }
     } catch (mailErr) {
       console.error('[KCN Admin Review] 審査結果メール送信処理エラー:', {
-        coachId,
+        applicationId: reviewedApp.id,
+        coachId: targetCoachId,
         action,
         error: mailErr,
       });
@@ -371,8 +366,9 @@ export async function PATCH(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
-      coachId,
-      review_status: nextStatus,
+      applicationId: reviewedApp.id,
+      coachId: targetCoachId,
+      review_status: reviewedApp.status,
       emailSent,
     });
   } catch (err) {

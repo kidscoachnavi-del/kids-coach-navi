@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useState, useMemo } from 'react';
-import { Coach, AvailableSlot, getTodayJstYmd } from '@/data/kids-coach-mock';
+import { Coach, AvailableSlot, getTodayJstYmd } from '@/data/kids-coach-master';
 import {
   Clock,
   ChevronLeft,

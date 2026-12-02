@@ -3,7 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { formatCoachQualifications } from '@/lib/kcn-coach-qualifications';
-import type { CoachConnectStatus } from '@/types/kids-coach-db';
+import type { CoachApplicationStatus, CoachConnectStatus } from '@/types/kids-coach-db';
 import {
   Users,
   CalendarCheck2,
@@ -32,6 +32,7 @@ interface KcnSummary {
   activeBookingsCount: number;
   parentCount: number;
   coachCount: number;
+  applicationCount?: number;
   pendingReviewCount: number;
   awaitingPhotosCount?: number;
   demandCount: number;
@@ -75,6 +76,31 @@ interface KcnCoach {
   qualifications?: string[] | null;
   qualification_other?: string | null;
   created_at: string;
+}
+
+interface KcnCoachApplication {
+  id: string;
+  coach_id: string;
+  application_number?: string | null;
+  display_name: string;
+  title: string;
+  bio: string;
+  avatar_url: string | null;
+  compliance_selfie_path: string | null;
+  selfie_captured_at: string | null;
+  sport_categories: string[];
+  target_areas: string[];
+  coaching_experience_years?: string | null;
+  qualifications?: string[] | null;
+  qualification_other?: string | null;
+  status: CoachApplicationStatus;
+  rejection_reason?: string | null;
+  coach_email?: string;
+  has_published_profile?: boolean;
+  published_connect_status?: CoachConnectStatus;
+  stripe_account_id?: string | null;
+  created_at: string;
+  updated_at?: string;
 }
 
 interface KcnBooking {
@@ -126,9 +152,10 @@ const STATUS_BADGE: Record<string, { label: string; className: string }> = {
 };
 
 const REVIEW_BADGE: Record<string, { label: string; className: string }> = {
+  draft: { label: '下書き', className: 'bg-slate-100 text-slate-600 border-slate-200' },
   awaiting_photos: { label: '写真待ち', className: 'bg-sky-50 text-sky-700 border-sky-200' },
   pending_review: { label: '目視審査待ち', className: 'bg-amber-50 text-amber-700 border-amber-200' },
-  approved: { label: '承認済（公開中）', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
+  approved: { label: '承認済（公開反映済）', className: 'bg-emerald-50 text-emerald-700 border-emerald-200' },
   rejected: { label: '却下', className: 'bg-rose-50 text-rose-700 border-rose-200' },
 };
 
@@ -151,22 +178,27 @@ const CONNECT_BADGE: Record<CoachConnectStatus, { label: string; className: stri
   },
 };
 
-const REVIEW_SORT_ORDER: Record<KcnCoach['review_status'], number> = {
+const APPLICATION_SORT_ORDER: Record<CoachApplicationStatus, number> = {
   pending_review: 0,
   awaiting_photos: 1,
-  approved: 2,
-  rejected: 3,
+  rejected: 2,
+  approved: 3,
+  draft: 4,
 };
 
-function hasBothReviewPhotos(coach: KcnCoach): boolean {
-  return Boolean(coach.avatar_url?.trim()) && Boolean(coach.compliance_selfie_path?.trim());
+function hasBothApplicationPhotos(app: {
+  avatar_url: string | null;
+  compliance_selfie_path: string | null;
+}): boolean {
+  return Boolean(app.avatar_url?.trim()) && Boolean(app.compliance_selfie_path?.trim());
 }
 
-function canApproveCoach(coach: KcnCoach): boolean {
+function canApproveApplication(app: KcnCoachApplication): boolean {
   return (
-    coach.review_status !== 'approved' &&
-    coach.review_status !== 'awaiting_photos' &&
-    hasBothReviewPhotos(coach)
+    app.status !== 'approved' &&
+    app.status !== 'awaiting_photos' &&
+    app.status !== 'draft' &&
+    hasBothApplicationPhotos(app)
   );
 }
 
@@ -189,12 +221,12 @@ export default function KcnAdminDashboardClient() {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
-  const [updatingCoachId, setUpdatingCoachId] = useState<string | null>(null);
+  const [updatingApplicationId, setUpdatingApplicationId] = useState<string | null>(null);
   const [actingBookingId, setActingBookingId] = useState<string | null>(null);
-  const [previewCoach, setPreviewCoach] = useState<KcnCoach | null>(null);
+  const [previewApplication, setPreviewApplication] = useState<KcnCoachApplication | null>(null);
   const [previewOnTop, setPreviewOnTop] = useState(false);
   const [confirmAction, setConfirmAction] = useState<{
-    coach: KcnCoach;
+    application: KcnCoachApplication;
     action: 'approve' | 'reject';
   } | null>(null);
   const [photoCompareChecked, setPhotoCompareChecked] = useState(false);
@@ -205,7 +237,7 @@ export default function KcnAdminDashboardClient() {
   const [refundReason, setRefundReason] = useState('');
 
   useEffect(() => {
-    if (!previewCoach && !confirmAction && !refundTarget) return;
+    if (!previewApplication && !confirmAction && !refundTarget) return;
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       if (refundTarget && actingBookingId !== refundTarget.id) {
@@ -213,27 +245,34 @@ export default function KcnAdminDashboardClient() {
         setRefundReason('');
         return;
       }
-      if (previewCoach && previewOnTop) {
-        setPreviewCoach(null);
+      if (previewApplication && previewOnTop) {
+        setPreviewApplication(null);
         setPreviewOnTop(false);
         return;
       }
       if (confirmAction) {
-        if (updatingCoachId !== confirmAction.coach.id) {
+        if (updatingApplicationId !== confirmAction.application.id) {
           setConfirmAction(null);
           setPhotoCompareChecked(false);
           setRejectReason('');
         }
         return;
       }
-      if (previewCoach) {
-        setPreviewCoach(null);
+      if (previewApplication) {
+        setPreviewApplication(null);
         setPreviewOnTop(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [previewCoach, previewOnTop, confirmAction, updatingCoachId, refundTarget, actingBookingId]);
+  }, [
+    previewApplication,
+    previewOnTop,
+    confirmAction,
+    updatingApplicationId,
+    refundTarget,
+    actingBookingId,
+  ]);
 
   const [summary, setSummary] = useState<KcnSummary>({
     totalSales: 0,
@@ -242,11 +281,13 @@ export default function KcnAdminDashboardClient() {
     activeBookingsCount: 0,
     parentCount: 0,
     coachCount: 0,
+    applicationCount: 0,
     pendingReviewCount: 0,
     demandCount: 0,
   });
   const [parents, setParents] = useState<KcnParent[]>([]);
   const [coaches, setCoaches] = useState<KcnCoach[]>([]);
+  const [applications, setApplications] = useState<KcnCoachApplication[]>([]);
   const [bookings, setBookings] = useState<KcnBooking[]>([]);
   const [demands, setDemands] = useState<KcnDemand[]>([]);
 
@@ -264,6 +305,7 @@ export default function KcnAdminDashboardClient() {
       setSummary(data.summary);
       setParents(data.parents || []);
       setCoaches(data.coaches || []);
+      setApplications(data.applications || []);
       setBookings(data.bookings || []);
       setDemands(data.demands || []);
     } catch {
@@ -277,27 +319,31 @@ export default function KcnAdminDashboardClient() {
     loadData();
   }, []);
 
-  const openConfirmModal = (coach: KcnCoach, action: 'approve' | 'reject') => {
-    if (action === 'approve' && !canApproveCoach(coach)) return;
+  const openConfirmModal = (
+    application: KcnCoachApplication,
+    action: 'approve' | 'reject'
+  ) => {
+    if (action === 'approve' && !canApproveApplication(application)) return;
     setPreviewOnTop(false);
     setPhotoCompareChecked(false);
     setRejectReason('');
-    setConfirmAction({ coach, action });
+    setConfirmAction({ application, action });
   };
 
   const closeConfirmModal = () => {
-    if (confirmAction && updatingCoachId === confirmAction.coach.id) return;
+    if (confirmAction && updatingApplicationId === confirmAction.application.id) return;
     setConfirmAction(null);
     setPhotoCompareChecked(false);
     setRejectReason('');
   };
 
   const handleReviewAction = async (
+    applicationId: string,
     coachId: string,
     action: 'approve' | 'reject',
     reason?: string
   ): Promise<boolean> => {
-    setUpdatingCoachId(coachId);
+    setUpdatingApplicationId(applicationId);
     setErrorMsg(null);
     setSuccessMsg(null);
     try {
@@ -306,6 +352,7 @@ export default function KcnAdminDashboardClient() {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          applicationId,
           coachId,
           action,
           ...(action === 'reject' && trimmedReason ? { reason: trimmedReason } : {}),
@@ -316,13 +363,18 @@ export default function KcnAdminDashboardClient() {
         setErrorMsg(data?.error || '審査ステータスの更新に失敗しました。');
         return false;
       }
+      setSuccessMsg(
+        action === 'approve'
+          ? '申請を承認し、公開プロフィールへ反映しました。'
+          : '申請を却下しました（公開プロフィールがある場合は維持されます）。'
+      );
       await loadData();
       return true;
     } catch {
       setErrorMsg('通信エラーが発生しました。');
       return false;
     } finally {
-      setUpdatingCoachId(null);
+      setUpdatingApplicationId(null);
     }
   };
 
@@ -330,12 +382,14 @@ export default function KcnAdminDashboardClient() {
     if (!confirmAction) return;
     if (
       confirmAction.action === 'approve' &&
-      (!photoCompareChecked || !canApproveCoach(confirmAction.coach))
+      (!photoCompareChecked || !canApproveApplication(confirmAction.application))
     ) {
       return;
     }
-    const targetCoachId = confirmAction.coach.id;
+    const targetApplicationId = confirmAction.application.id;
+    const targetCoachId = confirmAction.application.coach_id;
     const ok = await handleReviewAction(
+      targetApplicationId,
       targetCoachId,
       confirmAction.action,
       confirmAction.action === 'reject' ? rejectReason : undefined
@@ -344,8 +398,8 @@ export default function KcnAdminDashboardClient() {
       setConfirmAction(null);
       setPhotoCompareChecked(false);
       setRejectReason('');
-      if (previewCoach?.id === targetCoachId) {
-        setPreviewCoach(null);
+      if (previewApplication?.id === targetApplicationId) {
+        setPreviewApplication(null);
         setPreviewOnTop(false);
       }
     }
@@ -525,17 +579,17 @@ export default function KcnAdminDashboardClient() {
     q,
   ]);
 
-  const sortedCoaches = useMemo(() => {
-    return [...coaches].sort((a, b) => {
-      const orderA = REVIEW_SORT_ORDER[a.review_status] ?? 99;
-      const orderB = REVIEW_SORT_ORDER[b.review_status] ?? 99;
+  const sortedApplications = useMemo(() => {
+    return [...applications].sort((a, b) => {
+      const orderA = APPLICATION_SORT_ORDER[a.status] ?? 99;
+      const orderB = APPLICATION_SORT_ORDER[b.status] ?? 99;
       return orderA - orderB;
     });
-  }, [coaches]);
+  }, [applications]);
 
   const awaitingPhotosCount =
     summary.awaitingPhotosCount ??
-    coaches.filter((c) => c.review_status === 'awaiting_photos').length;
+    applications.filter((a) => a.status === 'awaiting_photos').length;
 
   return (
     <div className="space-y-6 pb-12 px-4 md:px-0">
@@ -1062,87 +1116,224 @@ export default function KcnAdminDashboardClient() {
           </table>
         </div>
       ) : activeTab === 'coaches' ? (
-        <div className="space-y-4">
-          {sortedCoaches.length === 0 ? (
-            <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
-              登録されているコーチはまだありません。
+        <div className="space-y-8">
+          {/* 1. 審査申請キュー（kcn_coach_applications） */}
+          <section className="space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-sm sm:text-base font-black text-slate-900">
+                  コーチ登録・再申請 審査キュー（{sortedApplications.length}件）
+                </h2>
+                <p className="text-[11px] text-slate-500">
+                  承認すると公開プロフィールへ反映されます。承認済みコーチの再申請を却下しても、公開中のプロフィール・枠には影響しません。
+                </p>
+              </div>
             </div>
-          ) : (
-            sortedCoaches.map((c) => {
-              const badge = REVIEW_BADGE[c.review_status] || REVIEW_BADGE.pending_review;
-              const connectStatus = getCoachConnectStatus(c);
-              const connectBadge = CONNECT_BADGE[connectStatus];
-              const isManualCoach = !c.stripe_account_id;
-              const isBusy = updatingCoachId === c.id;
 
-              return (
-                <div
-                  key={c.id}
-                  className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                >
-                  <div className="flex flex-col sm:flex-row items-start gap-4">
-                    <div className="flex flex-wrap items-start gap-3 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => setPreviewCoach(c)}
-                        className="group relative text-left cursor-pointer"
-                        title="クリックで拡大表示"
-                      >
-                        <span className="block text-[10px] font-bold text-slate-500 mb-1">
-                          公開顔写真
-                        </span>
-                        {c.avatar_url ? (
-                          <div className="relative">
-                            <img
-                              src={c.avatar_url}
-                              alt="公開顔写真"
-                              className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border border-slate-200 group-hover:border-[#3E8E84] transition-colors"
-                            />
-                            <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
-                              <ZoomIn className="w-3.5 h-3.5" />
+            {sortedApplications.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                コーチ登録の申請データはまだありません。
+              </div>
+            ) : (
+              sortedApplications.map((app) => {
+                const badge = REVIEW_BADGE[app.status] || REVIEW_BADGE.pending_review;
+                const isBusy = updatingApplicationId === app.id;
+                const isReapplication = Boolean(
+                  app.has_published_profile && app.status !== 'approved'
+                );
+
+                return (
+                  <div
+                    key={app.id}
+                    className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
+                    <div className="flex flex-col sm:flex-row items-start gap-4">
+                      <div className="flex flex-wrap items-start gap-3 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewApplication(app)}
+                          className="group relative text-left cursor-pointer"
+                          title="クリックで拡大表示"
+                        >
+                          <span className="block text-[10px] font-bold text-slate-500 mb-1">
+                            公開顔写真
+                          </span>
+                          {app.avatar_url ? (
+                            <div className="relative">
+                              <img
+                                src={app.avatar_url}
+                                alt="公開顔写真"
+                                className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border border-slate-200 group-hover:border-[#3E8E84] transition-colors"
+                              />
+                              <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
+                                <ZoomIn className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
+                              顔写真なし
+                            </div>
+                          )}
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={() => setPreviewApplication(app)}
+                          className="group relative text-left cursor-pointer"
+                          title="クリックで拡大表示"
+                        >
+                          <span className="block text-[10px] font-bold text-amber-700 mb-1">
+                            カメラ撮影（本人確認）
+                          </span>
+                          {app.compliance_selfie_path ? (
+                            <div className="relative">
+                              <img
+                                src={app.compliance_selfie_path}
+                                alt="本人確認撮影"
+                                className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-2 border-amber-300 group-hover:border-[#E3644F] transition-colors"
+                              />
+                              <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
+                                <ZoomIn className="w-3.5 h-3.5" />
+                              </span>
+                            </div>
+                          ) : (
+                            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
+                              撮影なし
+                            </div>
+                          )}
+                        </button>
+                      </div>
+
+                      <div className="space-y-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span
+                            className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.className}`}
+                          >
+                            {badge.label}
+                          </span>
+                          {isReapplication && (
+                            <span className="px-2 py-0.5 rounded-full bg-sky-50 text-sky-800 border border-sky-200 text-[10px] font-bold">
+                              公開中コーチの再申請（却下時も公開維持）
                             </span>
-                          </div>
-                        ) : (
-                          <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
-                            顔写真なし
+                          )}
+                          {app.application_number && (
+                            <span className="px-2 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-[10px] font-mono font-bold text-slate-700">
+                              申請番号：{app.application_number}
+                            </span>
+                          )}
+                          <span className="text-sm font-black text-slate-900">
+                            {app.display_name}
+                          </span>
+                          <span className="text-xs text-slate-500">{app.title}</span>
+                        </div>
+                        <div className="text-[11px] text-slate-600">
+                          種目：{(app.sport_categories || []).join('・') || '未設定'} ／ エリア：
+                          {(app.target_areas || []).join('・') || '未設定'}
+                        </div>
+                        {(() => {
+                          const quals = formatCoachQualifications(
+                            app.qualifications,
+                            app.qualification_other
+                          );
+                          if (!app.coaching_experience_years && quals.length === 0) return null;
+                          return (
+                            <div className="text-[11px] text-slate-600">
+                              {app.coaching_experience_years && (
+                                <span>指導経験：{app.coaching_experience_years}</span>
+                              )}
+                              {app.coaching_experience_years && quals.length > 0 && ' ／ '}
+                              {quals.length > 0 && <span>保有資格：{quals.join('・')}</span>}
+                            </div>
+                          );
+                        })()}
+                        <div className="text-[11px] text-slate-500">
+                          申請日時：{new Date(app.created_at).toLocaleString('ja-JP')}
+                          {app.coach_email ? ` ／ ${app.coach_email}` : ''}
+                        </div>
+                        {app.status === 'rejected' && app.rejection_reason && (
+                          <div className="text-[11px] text-rose-700 font-bold">
+                            却下理由：{app.rejection_reason}
                           </div>
                         )}
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => setPreviewCoach(c)}
-                        className="group relative text-left cursor-pointer"
-                        title="クリックで拡大表示"
-                      >
-                        <span className="block text-[10px] font-bold text-amber-700 mb-1">
-                          カメラ撮影（本人確認）
-                        </span>
-                        {c.compliance_selfie_path ? (
-                          <div className="relative">
-                            <img
-                              src={c.compliance_selfie_path}
-                              alt="本人確認撮影"
-                              className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-2 border-amber-300 group-hover:border-[#E3644F] transition-colors"
-                            />
-                            <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
-                              <ZoomIn className="w-3.5 h-3.5" />
-                            </span>
-                          </div>
-                        ) : (
-                          <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
-                            撮影なし
+                        {(app.status === 'awaiting_photos' || !hasBothApplicationPhotos(app)) && (
+                          <div className="text-[11px] font-bold text-sky-700">
+                            ※ 顔写真・カメラ撮影の2点が揃うまで承認できません（写真提出待ち）
                           </div>
                         )}
-                      </button>
+                      </div>
                     </div>
 
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => setPreviewApplication(app)}
+                        className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+                      >
+                        <ZoomIn className="w-3.5 h-3.5" />
+                        <span>写真を拡大比較</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={isBusy || !canApproveApplication(app)}
+                        title={
+                          !hasBothApplicationPhotos(app) || app.status === 'awaiting_photos'
+                            ? '顔写真とカメラ撮影が揃うまで承認できません'
+                            : undefined
+                        }
+                        onClick={() => openConfirmModal(app, 'approve')}
+                        className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        <CheckCircle2 className="w-3.5 h-3.5" />
+                        <span>承認（公開反映）</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={
+                          isBusy || app.status === 'rejected' || app.status === 'approved'
+                        }
+                        onClick={() => openConfirmModal(app, 'reject')}
+                        className="h-9 px-4 rounded-full bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                      >
+                        <XCircle className="w-3.5 h-3.5" />
+                        <span>却下</span>
+                      </button>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </section>
+
+          {/* 2. 公開中・承認済みコーチ一覧（kcn_coach_profiles） */}
+          <section className="space-y-4 pt-4 border-t border-slate-200">
+            <div>
+              <h2 className="text-sm sm:text-base font-black text-slate-900">
+                公開済みコーチ・Stripe Connect 稼働状況（{coaches.length}名）
+              </h2>
+              <p className="text-[11px] text-slate-500">
+                承認フローを通じて公開されたコーチプロフィールと決済・振込連携状況です。
+              </p>
+            </div>
+
+            {coaches.length === 0 ? (
+              <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center text-xs text-slate-400">
+                公開済みのコーチはまだありません。
+              </div>
+            ) : (
+              coaches.map((c) => {
+                const connectStatus = getCoachConnectStatus(c);
+                const connectBadge = CONNECT_BADGE[connectStatus];
+                const isManualCoach = !c.stripe_account_id;
+
+                return (
+                  <div
+                    key={c.id}
+                    className="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                  >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span
-                          className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${badge.className}`}
-                        >
-                          {badge.label}
+                        <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200">
+                          公開中
                         </span>
                         <span
                           className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${connectBadge.className}`}
@@ -1178,22 +1369,6 @@ export default function KcnAdminDashboardClient() {
                         種目：{(c.sport_categories || []).join('・') || '未設定'} ／ エリア：
                         {(c.target_areas || []).join('・') || '未設定'}
                       </div>
-                      {(() => {
-                        const quals = formatCoachQualifications(
-                          c.qualifications,
-                          c.qualification_other
-                        );
-                        if (!c.coaching_experience_years && quals.length === 0) return null;
-                        return (
-                          <div className="text-[11px] text-slate-600">
-                            {c.coaching_experience_years && (
-                              <span>指導経験：{c.coaching_experience_years}</span>
-                            )}
-                            {c.coaching_experience_years && quals.length > 0 && ' ／ '}
-                            {quals.length > 0 && <span>保有資格：{quals.join('・')}</span>}
-                          </div>
-                        );
-                      })()}
                       <div className="text-[11px] text-slate-500">
                         Stripe Connect：{c.stripe_account_id || '未連携（手動銀行振込対象）'} ／ 状態：
                         {connectBadge.label.replace('Connect: ', '')}
@@ -1201,51 +1376,23 @@ export default function KcnAdminDashboardClient() {
                           ? ` ／ 手動振込対象の完了予約：${c.manual_payout_booking_count}件`
                           : ''}
                       </div>
-                      {(c.review_status === 'awaiting_photos' || !hasBothReviewPhotos(c)) && (
-                        <div className="text-[11px] font-bold text-sky-700">
-                          ※ 顔写真・カメラ撮影の2点が揃うまで承認できません（写真提出待ち）
-                        </div>
-                      )}
+                    </div>
+
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      <Link
+                        href={`/coaches/${c.id}`}
+                        target="_blank"
+                        className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                      >
+                        <ExternalLink className="w-3.5 h-3.5" />
+                        <span>公開プロフィールを見る</span>
+                      </Link>
                     </div>
                   </div>
-
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    <button
-                      type="button"
-                      onClick={() => setPreviewCoach(c)}
-                      className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
-                    >
-                      <ZoomIn className="w-3.5 h-3.5" />
-                      <span>写真を拡大比較</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy || !canApproveCoach(c)}
-                      title={
-                        !hasBothReviewPhotos(c) || c.review_status === 'awaiting_photos'
-                          ? '顔写真とカメラ撮影が揃うまで承認できません'
-                          : undefined
-                      }
-                      onClick={() => openConfirmModal(c, 'approve')}
-                      className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
-                    >
-                      <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>承認（公開する）</span>
-                    </button>
-                    <button
-                      type="button"
-                      disabled={isBusy || c.review_status === 'rejected'}
-                      onClick={() => openConfirmModal(c, 'reject')}
-                      className="h-9 px-4 rounded-full bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
-                    >
-                      <XCircle className="w-3.5 h-3.5" />
-                      <span>却下</span>
-                    </button>
-                  </div>
-                </div>
-              );
-            })
-          )}
+                );
+              })
+            )}
+          </section>
         </div>
       ) : (
         <div className="bg-white rounded-2xl border border-slate-200 overflow-x-auto shadow-xs">
@@ -1402,12 +1549,12 @@ export default function KcnAdminDashboardClient() {
       )}
 
       {/* コーチ本人確認写真の拡大比較モーダル */}
-      {previewCoach && (
+      {previewApplication && (
         <div
           role="dialog"
           aria-modal="true"
           onClick={() => {
-            setPreviewCoach(null);
+            setPreviewApplication(null);
             setPreviewOnTop(false);
           }}
           className={`fixed inset-0 ${previewOnTop ? 'z-[70]' : 'z-50'} bg-slate-900/75 backdrop-blur-xs flex items-center justify-center p-4`}
@@ -1420,16 +1567,18 @@ export default function KcnAdminDashboardClient() {
               <div>
                 <p className="text-[10px] font-bold text-amber-300 uppercase tracking-wider">
                   IDENTITY REVIEW
-                  {previewCoach.application_number ? ` · ${previewCoach.application_number}` : ''}
+                  {previewApplication.application_number
+                    ? ` · ${previewApplication.application_number}`
+                    : ''}
                 </p>
                 <h3 className="text-sm sm:text-base font-bold">
-                  {previewCoach.display_name} コーチの本人確認写真比較
+                  {previewApplication.display_name} コーチの本人確認写真比較
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => {
-                  setPreviewCoach(null);
+                  setPreviewApplication(null);
                   setPreviewOnTop(false);
                 }}
                 aria-label="閉じる"
@@ -1445,39 +1594,35 @@ export default function KcnAdminDashboardClient() {
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                   <div>
                     <span className="block text-[10px] font-bold text-slate-500">肩書き・競技実績</span>
-                    <span className="font-bold text-slate-900">{previewCoach.title || '未設定'}</span>
+                    <span className="font-bold text-slate-900">{previewApplication.title || '未設定'}</span>
                   </div>
                   <div>
                     <span className="block text-[10px] font-bold text-slate-500">指導経験年数</span>
                     <span className="font-bold text-slate-900">
-                      {previewCoach.coaching_experience_years || '未設定'}
+                      {previewApplication.coaching_experience_years || '未設定'}
                     </span>
                   </div>
                   <div>
                     <span className="block text-[10px] font-bold text-slate-500">指導種目 / 対応エリア</span>
                     <span className="text-slate-700">
-                      {(previewCoach.sport_categories || []).join('・') || '未設定'} ／{' '}
-                      {(previewCoach.target_areas || []).join('・') || '未設定'}
+                      {(previewApplication.sport_categories || []).join('・') || '未設定'} ／{' '}
+                      {(previewApplication.target_areas || []).join('・') || '未設定'}
                     </span>
                   </div>
                   <div>
-                    <span className="block text-[10px] font-bold text-slate-500">Stripe Connect 状態</span>
+                    <span className="block text-[10px] font-bold text-slate-500">公開プロフィール状態</span>
                     <span className="font-bold text-slate-900">
-                      {CONNECT_BADGE[getCoachConnectStatus(previewCoach)].label.replace(
-                        'Connect: ',
-                        ''
-                      )}
-                      {previewCoach.stripe_account_id
-                        ? ` (${previewCoach.stripe_account_id})`
-                        : '（口座未連携・手動振込対象）'}
+                      {previewApplication.has_published_profile
+                        ? `公開中（Connect: ${CONNECT_BADGE[previewApplication.published_connect_status || 'not_started'].label.replace('Connect: ', '')}）`
+                        : '未公開（承認後に公開作成）'}
                     </span>
                   </div>
                   <div className="sm:col-span-2">
                     <span className="block text-[10px] font-bold text-slate-500">保有資格</span>
                     {(() => {
                       const quals = formatCoachQualifications(
-                        previewCoach.qualifications,
-                        previewCoach.qualification_other
+                        previewApplication.qualifications,
+                        previewApplication.qualification_other
                       );
                       if (quals.length === 0) {
                         return <span className="text-slate-500">なし / 未設定</span>;
@@ -1497,13 +1642,13 @@ export default function KcnAdminDashboardClient() {
                     })()}
                   </div>
                 </div>
-                {previewCoach.bio && (
+                {previewApplication.bio && (
                   <div className="pt-2 border-t border-slate-200/80">
                     <span className="block text-[10px] font-bold text-slate-500 mb-0.5">
                       自己紹介・指導方針
                     </span>
                     <p className="text-slate-700 whitespace-pre-line leading-relaxed">
-                      {previewCoach.bio}
+                      {previewApplication.bio}
                     </p>
                   </div>
                 )}
@@ -1514,9 +1659,9 @@ export default function KcnAdminDashboardClient() {
                   <div className="text-xs font-bold text-slate-700">
                     1. 公開プロフィール用 顔写真
                   </div>
-                  {previewCoach.avatar_url ? (
+                  {previewApplication.avatar_url ? (
                     <img
-                      src={previewCoach.avatar_url}
+                      src={previewApplication.avatar_url}
                       alt="公開プロフィール顔写真（拡大）"
                       className="w-full max-h-[50vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
                     />
@@ -1531,9 +1676,9 @@ export default function KcnAdminDashboardClient() {
                   <div className="text-xs font-bold text-amber-700">
                     2. 登録時リアルタイム撮影（本人確認用）
                   </div>
-                  {previewCoach.compliance_selfie_path ? (
+                  {previewApplication.compliance_selfie_path ? (
                     <img
-                      src={previewCoach.compliance_selfie_path}
+                      src={previewApplication.compliance_selfie_path}
                       alt="登録時カメラ撮影（拡大）"
                       className="w-full max-h-[50vh] object-contain rounded-2xl border-2 border-amber-300 bg-slate-50"
                     />
@@ -1550,7 +1695,7 @@ export default function KcnAdminDashboardClient() {
               <button
                 type="button"
                 onClick={() => {
-                  setPreviewCoach(null);
+                  setPreviewApplication(null);
                   setPreviewOnTop(false);
                 }}
                 className="h-9 px-4 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-xs font-bold text-slate-700 cursor-pointer"
@@ -1558,7 +1703,7 @@ export default function KcnAdminDashboardClient() {
                 閉じる
               </button>
               <div className="flex flex-wrap items-center gap-2">
-                {!hasBothReviewPhotos(previewCoach) && (
+                {!hasBothApplicationPhotos(previewApplication) && (
                   <span className="text-[11px] font-bold text-sky-700 mr-1">
                     写真2点が揃うまで承認不可
                   </span>
@@ -1566,23 +1711,24 @@ export default function KcnAdminDashboardClient() {
                 <button
                   type="button"
                   disabled={
-                    updatingCoachId === previewCoach.id ||
-                    !canApproveCoach(previewCoach)
+                    updatingApplicationId === previewApplication.id ||
+                    !canApproveApplication(previewApplication)
                   }
-                  onClick={() => openConfirmModal(previewCoach, 'approve')}
+                  onClick={() => openConfirmModal(previewApplication, 'approve')}
                   className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  <span>承認（公開する）</span>
+                  <span>承認（公開反映）</span>
                 </button>
                 <button
                   type="button"
                   disabled={
-                    updatingCoachId === previewCoach.id ||
-                    previewCoach.review_status === 'rejected'
+                    updatingApplicationId === previewApplication.id ||
+                    previewApplication.status === 'rejected' ||
+                    previewApplication.status === 'approved'
                   }
-                  onClick={() => openConfirmModal(previewCoach, 'reject')}
-                  className="h-9 px-4 rounded-full bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45"
+                  onClick={() => openConfirmModal(previewApplication, 'reject')}
+                  className="h-9 px-4 rounded-full bg-white border border-rose-200 hover:bg-rose-50 text-rose-600 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
                   <XCircle className="w-3.5 h-3.5" />
                   <span>却下</span>
@@ -1627,7 +1773,7 @@ export default function KcnAdminDashboardClient() {
               <button
                 type="button"
                 onClick={closeConfirmModal}
-                disabled={updatingCoachId === confirmAction.coach.id}
+                disabled={updatingApplicationId === confirmAction.application.id}
                 aria-label="閉じる"
                 className="p-1.5 rounded-full text-white/80 hover:text-white hover:bg-white/10 cursor-pointer disabled:opacity-50"
               >
@@ -1638,21 +1784,28 @@ export default function KcnAdminDashboardClient() {
             <div className="p-5 space-y-4">
               <div className="p-3.5 rounded-2xl bg-slate-50 border border-slate-200 space-y-1">
                 <div className="text-sm font-black text-slate-900">
-                  {confirmAction.coach.display_name} コーチ
+                  {confirmAction.application.display_name} コーチ
                 </div>
-                <div className="text-xs text-slate-500">{confirmAction.coach.title}</div>
+                <div className="text-xs text-slate-500">
+                  {confirmAction.application.title}
+                </div>
+                {confirmAction.application.application_number && (
+                  <div className="text-[11px] font-mono text-slate-500">
+                    申請番号: {confirmAction.application.application_number}
+                  </div>
+                )}
               </div>
 
               {confirmAction.action === 'approve' ? (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    承認を確定すると、このコーチのプロフィールが公開サイトに掲載され、申請者のメールアドレス宛に承認通知メールが送信されます（空き枠公開・予約確定は承認後の Stripe Connect 本人確認・口座登録完了が条件となります）。誤公開を防ぐため、公開顔写真と本人確認撮影写真の比較が完了していることを確認してください。
+                    承認を確定すると、この申請内容が公開プロフィールへ反映され、申請者のメールアドレス宛に承認通知メールが送信されます（空き枠公開・予約確定は承認後の Stripe Connect 本人確認・口座登録完了が条件となります）。誤公開を防ぐため、公開顔写真と本人確認撮影写真の比較が完了していることを確認してください。
                   </p>
-                  {!previewCoach && (
+                  {!previewApplication && (
                     <button
                       type="button"
                       onClick={() => {
-                        setPreviewCoach(confirmAction.coach);
+                        setPreviewApplication(confirmAction.application);
                         setPreviewOnTop(true);
                       }}
                       className="text-xs font-bold text-[#3E8E84] hover:underline inline-flex items-center gap-1 cursor-pointer"
@@ -1676,7 +1829,9 @@ export default function KcnAdminDashboardClient() {
               ) : (
                 <div className="space-y-3">
                   <p className="text-xs text-slate-600 leading-relaxed">
-                    却下を確定すると、このコーチの審査ステータスは「却下（非公開）」に更新され、申請者のメールアドレス宛に審査結果のお知らせメールが送信されます。
+                    {confirmAction.application.has_published_profile
+                      ? 'この再申請を却下します。申請ステータスのみ「却下」となり、現在公開中のコーチプロフィールや予約枠には一切影響しません。'
+                      : '却下を確定すると、この申請の審査ステータスは「却下」に更新され、申請者のメールアドレス宛に審査結果のお知らせメールが送信されます。'}
                   </p>
                   <div className="space-y-1.5">
                     <label
@@ -1690,7 +1845,7 @@ export default function KcnAdminDashboardClient() {
                       rows={3}
                       value={rejectReason}
                       onChange={(e) => setRejectReason(e.target.value)}
-                      disabled={updatingCoachId === confirmAction.coach.id}
+                      disabled={updatingApplicationId === confirmAction.application.id}
                       placeholder="入力した場合、却下メール本文に「理由：...」として記載されます（未入力の場合は理由欄を表示しません）。"
                       className="w-full p-3 rounded-xl border border-slate-200 bg-slate-50 text-xs text-slate-800 leading-relaxed focus:outline-none focus:border-rose-400 focus:bg-white disabled:opacity-60"
                     />
@@ -1703,7 +1858,7 @@ export default function KcnAdminDashboardClient() {
               <button
                 type="button"
                 onClick={closeConfirmModal}
-                disabled={updatingCoachId === confirmAction.coach.id}
+                disabled={updatingApplicationId === confirmAction.application.id}
                 className="h-9 px-4 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-xs font-bold text-slate-700 cursor-pointer disabled:opacity-50"
               >
                 キャンセル
@@ -1713,11 +1868,12 @@ export default function KcnAdminDashboardClient() {
                   type="button"
                   onClick={handleConfirmReviewAction}
                   disabled={
-                    !photoCompareChecked || updatingCoachId === confirmAction.coach.id
+                    !photoCompareChecked ||
+                    updatingApplicationId === confirmAction.application.id
                   }
                   className="h-9 px-4 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  {updatingCoachId === confirmAction.coach.id ? (
+                  {updatingApplicationId === confirmAction.application.id ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <CheckCircle2 className="w-3.5 h-3.5" />
@@ -1728,10 +1884,10 @@ export default function KcnAdminDashboardClient() {
                 <button
                   type="button"
                   onClick={handleConfirmReviewAction}
-                  disabled={updatingCoachId === confirmAction.coach.id}
+                  disabled={updatingApplicationId === confirmAction.application.id}
                   className="h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
                 >
-                  {updatingCoachId === confirmAction.coach.id ? (
+                  {updatingApplicationId === confirmAction.application.id ? (
                     <Loader2 className="w-3.5 h-3.5 animate-spin" />
                   ) : (
                     <XCircle className="w-3.5 h-3.5" />

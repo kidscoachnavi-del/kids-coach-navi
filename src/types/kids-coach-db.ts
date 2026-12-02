@@ -17,6 +17,36 @@ export type CoachReviewStatus =
   | 'approved'
   | 'rejected';
 
+export type CoachApplicationStatus =
+  | 'draft'
+  | 'awaiting_photos'
+  | 'pending_review'
+  | 'approved'
+  | 'rejected';
+
+export interface CoachApplication {
+  id: string;
+  coach_id: string;
+  application_number: string | null;
+  display_name: string;
+  title: string;
+  bio: string;
+  avatar_url: string | null;
+  compliance_selfie_path: string | null;
+  selfie_captured_at: string | null;
+  sport_categories: string[];
+  target_areas: string[];
+  coaching_experience_years: string | null;
+  qualifications: string[] | null;
+  qualification_other: string | null;
+  status: CoachApplicationStatus;
+  rejection_reason?: string | null;
+  reviewed_by?: string | null;
+  reviewed_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
 export type CoachConnectStatus =
   | 'not_started'
   | 'onboarding'

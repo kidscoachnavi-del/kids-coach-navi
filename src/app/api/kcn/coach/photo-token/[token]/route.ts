@@ -7,6 +7,10 @@ import {
 } from '@/lib/kcn-photo-token';
 import { KCN_CONTACT_EMAIL, sendKcnMail } from '@/lib/kcn-email';
 import { resolveCoachApplicationNumber } from '@/lib/kcn-application-number';
+import {
+  createSupabaseCoachApplicationDbAdapter,
+  submitApplicationFollowupPhotos,
+} from '@/lib/kcn-coach-applications';
 
 interface RouteContext {
   params: Promise<{ token: string }>;
@@ -42,7 +46,7 @@ export async function GET(_req: NextRequest, context: RouteContext) {
     const { data: row, error } = await supabase
       .from('kcn_coach_photo_tokens')
       .select(
-        'id, purpose, coach_id, application_number, expires_at, submitted_at, consumed_at'
+        'id, purpose, coach_id, application_id, application_number, expires_at, submitted_at, consumed_at'
       )
       .eq('token_hash', tokenHash)
       .maybeSingle();
@@ -85,14 +89,15 @@ export async function GET(_req: NextRequest, context: RouteContext) {
     }
 
     let alreadyHasAvatar = false;
-    if (row.purpose === 'application_followup' && row.coach_id) {
-      const { data: coach } = await supabase
-        .from('kcn_coach_profiles')
-        .select('avatar_url')
-        .eq('id', row.coach_id)
-        .maybeSingle();
+    if (row.purpose === 'application_followup') {
+      const appDb = createSupabaseCoachApplicationDbAdapter(supabase);
+      const targetApp = row.application_id
+        ? await appDb.getApplicationById(row.application_id)
+        : row.coach_id
+          ? await appDb.getLatestApplicationByCoachId(row.coach_id, ['awaiting_photos'])
+          : null;
       alreadyHasAvatar = Boolean(
-        typeof coach?.avatar_url === 'string' && coach.avatar_url.trim()
+        typeof targetApp?.avatar_url === 'string' && targetApp.avatar_url.trim()
       );
     }
 
@@ -167,7 +172,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
     const { data: row, error: fetchErr } = await supabase
       .from('kcn_coach_photo_tokens')
       .select(
-        'id, purpose, coach_id, application_number, expires_at, submitted_at, consumed_at'
+        'id, purpose, coach_id, application_id, application_number, expires_at, submitted_at, consumed_at'
       )
       .eq('token_hash', tokenHash)
       .maybeSingle();
@@ -238,27 +243,13 @@ export async function POST(req: NextRequest, context: RouteContext) {
     }
 
     // パターン2: 分割提出後の写真追加提出（application_followup）
-    if (!row.coach_id) {
+    if (!row.application_id && !row.coach_id) {
       return NextResponse.json(
         { error: '対象の申請データが見つかりません。' },
         { status: 404 }
       );
     }
 
-    const { data: existingCoach, error: coachErr } = await supabase
-      .from('kcn_coach_profiles')
-      .select('id, display_name, title, avatar_url, review_status, application_number')
-      .eq('id', row.coach_id)
-      .maybeSingle();
-
-    if (coachErr || !existingCoach) {
-      return NextResponse.json(
-        { error: '対象のコーチ申請レコードが見つかりません。' },
-        { status: 404 }
-      );
-    }
-
-    let finalAvatarUrl = '';
     if (rawAvatarUrl) {
       const avatarValidation = validatePhotoDataUrl(rawAvatarUrl, '公開プロフィール用 顔写真');
       if (!avatarValidation.ok) {
@@ -267,13 +258,25 @@ export async function POST(req: NextRequest, context: RouteContext) {
           { status: 400 }
         );
       }
-      finalAvatarUrl = avatarValidation.value;
-    } else if (
-      typeof existingCoach.avatar_url === 'string' &&
-      existingCoach.avatar_url.trim()
-    ) {
-      finalAvatarUrl = existingCoach.avatar_url.trim();
-    } else {
+    }
+
+    // 先に申請存在と顔写真の充足を確認（トークン消費前にチェック）
+    const appDb = createSupabaseCoachApplicationDbAdapter(supabase);
+    const targetApp = row.application_id
+      ? await appDb.getApplicationById(row.application_id)
+      : row.coach_id
+        ? (await appDb.getLatestApplicationByCoachId(row.coach_id, ['awaiting_photos'])) ||
+          (await appDb.getLatestApplicationByCoachId(row.coach_id))
+        : null;
+
+    if (!targetApp) {
+      return NextResponse.json(
+        { error: '対象のコーチ申請レコードが見つかりません。' },
+        { status: 404 }
+      );
+    }
+
+    if (!rawAvatarUrl && !(typeof targetApp.avatar_url === 'string' && targetApp.avatar_url.trim())) {
       return NextResponse.json(
         { error: '公開プロフィール用 顔写真を選択してください。' },
         { status: 400 }
@@ -302,36 +305,36 @@ export async function POST(req: NextRequest, context: RouteContext) {
       );
     }
 
-    // 承認済みコーチは降格させず、写真待ち／審査待ち／却下からの再提出は pending_review へ遷移
-    const nextReviewStatus =
-      existingCoach.review_status === 'approved' ? 'approved' : 'pending_review';
+    const followupResult = await submitApplicationFollowupPhotos(appDb, {
+      applicationId: targetApp.id,
+      coachId: targetApp.coach_id,
+      avatarUrl: rawAvatarUrl || null,
+      liveSelfieUrl: liveSelfieValidation.value,
+      selfieCapturedAt: selfieCapturedAtIso,
+    });
 
-    const { error: profileUpdateErr } = await supabase
-      .from('kcn_coach_profiles')
-      .update({
-        avatar_url: finalAvatarUrl,
-        compliance_selfie_path: liveSelfieValidation.value,
-        selfie_captured_at: selfieCapturedAtIso,
-        review_status: nextReviewStatus,
-      })
-      .eq('id', row.coach_id);
-
-    if (profileUpdateErr) {
-      console.error('[KCN Photo Token POST] プロフィール更新エラー:', profileUpdateErr);
+    if (!followupResult.ok) {
+      console.error('[KCN Photo Token POST] 申請更新エラー:', followupResult.error);
       // 更新失敗時はトークンの消費を戻す
       await supabase
         .from('kcn_coach_photo_tokens')
         .update({ submitted_at: null, consumed_at: null })
         .eq('id', row.id);
       return NextResponse.json(
-        { error: '写真データの保存に失敗しました。時間をおいて再度お試しください。' },
-        { status: 500 }
+        { error: followupResult.error },
+        { status: followupResult.status }
       );
     }
 
+    const updatedApp = followupResult.application;
+
     // 運営へ「写真提出完了・目視審査準備完了」通知
     const applicationNumber =
-      row.application_number || resolveCoachApplicationNumber(existingCoach);
+      row.application_number ||
+      resolveCoachApplicationNumber({
+        id: updatedApp.coach_id,
+        application_number: updatedApp.application_number,
+      });
     const origin =
       process.env.NEXT_PUBLIC_APP_URL ||
       req.nextUrl.origin ||
@@ -339,14 +342,15 @@ export async function POST(req: NextRequest, context: RouteContext) {
 
     await sendKcnMail({
       to: KCN_CONTACT_EMAIL,
-      subject: `【キッズコーチナビ】写真提出完了（目視審査待ちへ移行）: ${existingCoach.display_name} [${applicationNumber}]`,
+      subject: `【キッズコーチナビ】写真提出完了（目視審査待ちへ移行）: ${updatedApp.display_name} [${applicationNumber}]`,
       text: [
         `写真提出待ちだったコーチ申請の顔写真・リアルタイム撮影が揃い、目視審査待ちへ移行しました。`,
         ``,
         `申請番号: ${applicationNumber}`,
-        `コーチID: ${existingCoach.id}`,
-        `お名前: ${existingCoach.display_name}`,
-        `肩書き: ${existingCoach.title || '未設定'}`,
+        `申請ID: ${updatedApp.id}`,
+        `コーチID: ${updatedApp.coach_id}`,
+        `お名前: ${updatedApp.display_name}`,
+        `肩書き: ${updatedApp.title || '未設定'}`,
         ``,
         `審査ページ: ${origin}/admin/kcn`,
       ].join('\n'),
@@ -361,7 +365,7 @@ export async function POST(req: NextRequest, context: RouteContext) {
           text: [
             `📸 *【キッズコーチナビ】コーチ写真提出完了（目視審査待ち）*`,
             `• 申請番号: ${applicationNumber}`,
-            `• お名前: ${existingCoach.display_name}`,
+            `• お名前: ${updatedApp.display_name}`,
             `• 審査ページ: ${origin}/admin/kcn`,
           ].join('\n'),
         }),
@@ -372,8 +376,9 @@ export async function POST(req: NextRequest, context: RouteContext) {
       {
         ok: true,
         purpose: 'application_followup',
+        applicationId: updatedApp.id,
         applicationNumber,
-        reviewStatus: nextReviewStatus,
+        reviewStatus: updatedApp.status,
         submittedAt: nowIso,
       },
       { headers: { 'Cache-Control': 'no-store' } }

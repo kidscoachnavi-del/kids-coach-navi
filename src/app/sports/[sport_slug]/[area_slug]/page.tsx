@@ -13,7 +13,7 @@ import {
   SPORT_CATEGORIES,
   AREA_LIST,
   SPORT_VISUALS,
-} from '@/data/kids-coach-mock';
+} from '@/data/kids-coach-master';
 import { ChevronRight, MapPin, Check, ArrowRight } from 'lucide-react';
 
 interface SportAreaPageProps {
@@ -63,12 +63,14 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
     allSlots.some((slot) => slot.coachId === coach.id && slot.status === 'available')
   );
 
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
   // 構造化データ（LocalBusiness + Service 複合）
   const localBusinessJsonLd = {
     '@context': 'https://schema.org',
     '@type': 'LocalBusiness',
     name: `キッズコーチナビ ${area.name} ${category.name}出張指導`,
-    image: 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&w=600&q=80',
+    image: `${siteUrl}/og-default.png`,
     '@id': `https://kids-coach-navi.com/sports/${sport_slug}/${area_slug}`,
     url: `https://kids-coach-navi.com/sports/${sport_slug}/${area_slug}`,
     priceRange: '¥5,000〜',

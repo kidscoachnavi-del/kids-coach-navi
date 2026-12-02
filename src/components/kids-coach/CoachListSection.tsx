@@ -2,7 +2,7 @@
 
 import React from 'react';
 import CoachCard from './CoachCard';
-import { Coach } from '@/data/kids-coach-mock';
+import { Coach } from '@/data/kids-coach-master';
 import { RotateCcw, MapPin, Activity } from 'lucide-react';
 
 interface CoachListSectionProps {

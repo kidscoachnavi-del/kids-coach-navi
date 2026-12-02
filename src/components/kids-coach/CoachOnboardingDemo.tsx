@@ -5,7 +5,7 @@ import Link from 'next/link';
 import QRCode from 'qrcode';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
-import { SPORT_CATEGORIES, AREA_LIST } from '@/data/kids-coach-mock';
+import { SPORT_CATEGORIES, AREA_LIST } from '@/data/kids-coach-master';
 import {
   COACHING_EXPERIENCE_OPTIONS,
   COACH_QUALIFICATION_OPTIONS,

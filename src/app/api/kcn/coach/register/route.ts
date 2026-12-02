@@ -2,12 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import nodemailer from 'nodemailer';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { createClient } from '@/lib/supabase/server';
+import { formatLegacyCoachApplicationNumber } from '@/lib/kcn-application-number';
 import {
-  extractMonthlySeq,
-  formatLegacyCoachApplicationNumber,
-  formatSequentialCoachApplicationNumber,
-  getCurrentYearMonthJst,
-} from '@/lib/kcn-application-number';
+  createSupabaseCoachApplicationDbAdapter,
+  submitCoachApplication,
+} from '@/lib/kcn-coach-applications';
 import {
   formatCoachQualifications,
   isValidCoachingExperienceYears,
@@ -24,90 +23,10 @@ import {
 const CONTACT_RECIPIENT =
   process.env.CONTACT_TO_EMAIL || 'info.swimpartners@gmail.com';
 
-function isMissingApplicationNumberColumnError(err: {
-  code?: string | null;
-  message?: string | null;
-} | null): boolean {
-  if (!err) return false;
-  const code = err.code || '';
-  const message = err.message || '';
-  return (
-    (code === '42703' || code === 'PGRST204') &&
-    message.includes('application_number')
-  );
-}
-
-function isMissingQualificationColumnError(err: {
-  code?: string | null;
-  message?: string | null;
-} | null): boolean {
-  if (!err) return false;
-  const code = err.code || '';
-  const message = err.message || '';
-  return (
-    (code === '42703' || code === 'PGRST204') &&
-    (message.includes('coaching_experience_years') ||
-      message.includes('qualifications') ||
-      message.includes('qualification_other'))
-  );
-}
-
-/**
- * 月次連番の申請番号（KCN-C-YYYYMM-XXXX）を採番する。
- * 1. DB側の原子的RPC（next_kcn_coach_application_number）を最優先で使用
- * 2. RPC未適用だがカラムのみ存在する場合は同月最大値+1で採番
- * 3. マイグレーション未適用時は null を返し、呼び出し側で旧形式フォールバック
- */
-async function issueCoachApplicationNumber(
-  supabase: ReturnType<typeof createAdminClient>,
-  yearMonth: string
-): Promise<{ applicationNumber: string | null; usedRpc: boolean }> {
-  const { data: rpcNumber, error: rpcErr } = await supabase.rpc(
-    'next_kcn_coach_application_number',
-    { p_year_month: yearMonth }
-  );
-
-  if (!rpcErr && typeof rpcNumber === 'string' && rpcNumber.trim()) {
-    return { applicationNumber: rpcNumber.trim(), usedRpc: true };
-  }
-
-  console.warn(
-    '[KCN Coach Register] next_kcn_coach_application_number RPC 利用不可のためフォールバック採番を試行します:',
-    rpcErr?.message
-  );
-
-  const { data: existingRows, error: selectErr } = await supabase
-    .from('kcn_coach_profiles')
-    .select('application_number')
-    .like('application_number', `KCN-C-${yearMonth}-%`);
-
-  if (selectErr) {
-    if (isMissingApplicationNumberColumnError(selectErr)) {
-      console.warn(
-        '[KCN Coach Register] application_number カラム未適用（マイグレーション待ち）のため旧形式申請番号へフォールバックします。'
-      );
-      return { applicationNumber: null, usedRpc: false };
-    }
-    console.warn(
-      '[KCN Coach Register] 既存申請番号の参照に失敗しました:',
-      selectErr.message
-    );
-    return { applicationNumber: null, usedRpc: false };
-  }
-
-  const maxSeq = (existingRows || []).reduce(
-    (max, row) => Math.max(max, extractMonthlySeq(row.application_number, yearMonth)),
-    0
-  );
-  return {
-    applicationNumber: formatSequentialCoachApplicationNumber(yearMonth, maxSeq + 1),
-    usedRpc: false,
-  };
-}
-
 /**
  * 本人確認済みコーチ新規登録・審査申請 API (POST /api/kcn/coach/register)
- * - kcn_users（role: 'coach'）と kcn_coach_profiles（review_status: 'pending_review'）を保存
+ * - 申請データは専用テーブル kcn_coach_applications へ保存し、公開プロフィール (kcn_coach_profiles) には一切触れない
+ * - 承認済みコーチの再申請も許可しつつ、未処理申請（awaiting_photos / pending_review）がある場合は二重申請を防止（409）
  * - 運営（info.swimpartners@gmail.com / Google Chat）へ目視審査依頼を通知
  */
 export async function POST(req: NextRequest) {
@@ -174,8 +93,9 @@ export async function POST(req: NextRequest) {
     }
 
     const supabase = createAdminClient();
+    const appDb = createSupabaseCoachApplicationDbAdapter(supabase);
 
-    // 承認済みプロフィールの再申請による上書きを防止（既存行・kcn_users とも更新しない）
+    // ログイン中ユーザーがいる場合は、先に kcn_coach_applications の未処理申請を確認（二重申請防止）
     let authenticatedUserId: string | null = null;
     try {
       const authClient = await createClient();
@@ -190,17 +110,16 @@ export async function POST(req: NextRequest) {
     }
 
     if (authenticatedUserId) {
-      const { data: authProfile } = await supabase
-        .from('kcn_coach_profiles')
-        .select('review_status')
-        .eq('id', authenticatedUserId)
-        .maybeSingle();
-
-      if (authProfile?.review_status === 'approved') {
+      const activeAuthApp = await appDb.findActiveApplicationByCoachId(
+        authenticatedUserId
+      );
+      if (activeAuthApp) {
+        const appNo =
+          activeAuthApp.application_number ||
+          formatLegacyCoachApplicationNumber(authenticatedUserId);
         return NextResponse.json(
           {
-            error:
-              'すでに承認済みのプロフィールがあります。内容の変更は運営までご連絡ください。',
+            error: `現在審査中または写真提出待ちの申請があります（申請番号: ${appNo}）。審査結果の通知までお待ちいただくか、運営までご連絡ください。`,
           },
           { status: 409 }
         );
@@ -209,22 +128,21 @@ export async function POST(req: NextRequest) {
 
     let { data: existingUser } = await supabase
       .from('kcn_users')
-      .select('id, email, name')
+      .select('id, email, name, role')
       .ilike('email', email)
       .maybeSingle();
 
     if (existingUser?.id && existingUser.id !== authenticatedUserId) {
-      const { data: existingProfile } = await supabase
-        .from('kcn_coach_profiles')
-        .select('review_status')
-        .eq('id', existingUser.id)
-        .maybeSingle();
-
-      if (existingProfile?.review_status === 'approved') {
+      const activeExistingApp = await appDb.findActiveApplicationByCoachId(
+        existingUser.id
+      );
+      if (activeExistingApp) {
+        const appNo =
+          activeExistingApp.application_number ||
+          formatLegacyCoachApplicationNumber(existingUser.id);
         return NextResponse.json(
           {
-            error:
-              'すでに承認済みのプロフィールがあります。内容の変更は運営までご連絡ください。',
+            error: `現在審査中または写真提出待ちの申請があります（申請番号: ${appNo}）。審査結果の通知までお待ちいただくか、運営までご連絡ください。`,
           },
           { status: 409 }
         );
@@ -279,7 +197,7 @@ export async function POST(req: NextRequest) {
       ? 'pending_review'
       : 'awaiting_photos';
 
-    // 1. kcn_users の取得または新規作成（既存Authユーザーがいる場合はそのIDを再利用）
+    // 1. kcn_users の取得または新規作成（既存ユーザーの名前・ロールは上書きしない）
     if (!existingUser) {
       let authUserId: string | null = null;
 
@@ -316,48 +234,54 @@ export async function POST(req: NextRequest) {
       }
 
       if (authUserId && authUserId !== authenticatedUserId) {
-        const { data: matchedProfile } = await supabase
-          .from('kcn_coach_profiles')
-          .select('review_status')
-          .eq('id', authUserId)
-          .maybeSingle();
-
-        if (matchedProfile?.review_status === 'approved') {
+        const activeMatchedApp = await appDb.findActiveApplicationByCoachId(
+          authUserId
+        );
+        if (activeMatchedApp) {
+          const appNo =
+            activeMatchedApp.application_number ||
+            formatLegacyCoachApplicationNumber(authUserId);
           return NextResponse.json(
             {
-              error:
-                'すでに承認済みのプロフィールがあります。内容の変更は運営までご連絡ください。',
+              error: `現在審査中または写真提出待ちの申請があります（申請番号: ${appNo}）。審査結果の通知までお待ちいただくか、運営までご連絡ください。`,
             },
             { status: 409 }
           );
         }
       }
 
-      const { data: insertedUser, error: userErr } = await supabase
+      const { data: userById } = await supabase
         .from('kcn_users')
-        .upsert(
-          {
+        .select('id, email, name, role')
+        .eq('id', authUserId)
+        .maybeSingle();
+
+      if (userById) {
+        existingUser = userById;
+      } else {
+        const { data: insertedUser, error: userErr } = await supabase
+          .from('kcn_users')
+          .insert({
             id: authUserId,
             role: 'coach',
             name: displayName,
             email,
-          },
-          { onConflict: 'id' }
-        )
-        .select('id, email, name')
-        .single();
+          })
+          .select('id, email, name, role')
+          .single();
 
-      if (userErr || !insertedUser) {
-        console.error('kcn_users upsert error:', userErr);
-        return NextResponse.json(
-          { error: 'ユーザー情報の保存に失敗しました。' },
-          { status: 500 }
-        );
+        if (userErr || !insertedUser) {
+          console.error('kcn_users insert error:', userErr);
+          return NextResponse.json(
+            { error: 'ユーザー情報の保存に失敗しました。' },
+            { status: 500 }
+          );
+        }
+        existingUser = insertedUser;
       }
-      existingUser = insertedUser;
     }
 
-    // 2. 申請ごとに一意な月次連番の申請番号（KCN-C-YYYYMM-XXXX）を発行し、kcn_coach_profiles へ保存
+    // 2. 申請ごとに一意な月次連番の申請番号（KCN-C-YYYYMM-XXXX）を発行し、kcn_coach_applications へ保存
     const parsedSelfieDate = selfieTimestamp ? new Date(selfieTimestamp) : null;
     const selfieCapturedAtIso = liveSelfieUrl
       ? parsedSelfieDate && !Number.isNaN(parsedSelfieDate.getTime())
@@ -365,121 +289,31 @@ export async function POST(req: NextRequest) {
         : new Date().toISOString()
       : null;
 
-    const coreProfilePayload = {
-      id: existingUser.id,
-      display_name: displayName,
+    const appResult = await submitCoachApplication(appDb, {
+      coachId: existingUser.id,
+      displayName,
       title,
       bio,
-      avatar_url: avatarUrl || null,
-      compliance_selfie_path: liveSelfieUrl || null,
-      selfie_captured_at: selfieCapturedAtIso,
-      sport_categories: sportCategories,
-      target_areas: targetAreas,
-      review_status: reviewStatus,
-    };
-
-    const qualificationFields = {
-      coaching_experience_years: coachingExperienceYears,
+      avatarUrl: avatarUrl || null,
+      complianceSelfiePath: liveSelfieUrl || null,
+      selfieCapturedAt: selfieCapturedAtIso,
+      sportCategories,
+      targetAreas,
+      coachingExperienceYears,
       qualifications,
-      qualification_other: qualificationOther,
-    };
+      qualificationOther,
+      status: reviewStatus,
+    });
 
-    const upsertWithQualificationFallback = async (
-      extraPayload: Record<string, unknown>
-    ) => {
-      const firstTry = await supabase
-        .from('kcn_coach_profiles')
-        .upsert(
-          {
-            ...coreProfilePayload,
-            ...qualificationFields,
-            ...extraPayload,
-          },
-          { onConflict: 'id' }
-        );
-
-      if (!firstTry.error || !isMissingQualificationColumnError(firstTry.error)) {
-        return firstTry;
-      }
-
-      console.warn(
-        '[KCN Coach Register] 指導経験・資格カラム未適用（マイグレーション待ち）のため基本項目のみで保存します。'
-      );
-      return supabase
-        .from('kcn_coach_profiles')
-        .upsert(
-          {
-            ...coreProfilePayload,
-            ...extraPayload,
-          },
-          { onConflict: 'id' }
-        );
-    };
-
-    const yearMonth = getCurrentYearMonthJst();
-    let applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
-    let profileErr: { code?: string; message?: string } | null = null;
-
-    const maxAttempts = 3;
-    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
-      const issued = await issueCoachApplicationNumber(supabase, yearMonth);
-
-      if (!issued.applicationNumber) {
-        // DBマイグレーション未適用時フォールバック（既存動作を維持）
-        const { error } = await upsertWithQualificationFallback({});
-        profileErr = error;
-        applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
-        break;
-      }
-
-      const { error } = await upsertWithQualificationFallback({
-        application_number: issued.applicationNumber,
-      });
-
-      if (!error) {
-        applicationNumber = issued.applicationNumber;
-        profileErr = null;
-        break;
-      }
-
-      if (isMissingApplicationNumberColumnError(error)) {
-        console.warn(
-          '[KCN Coach Register] application_number カラム未適用のため旧形式で保存します。'
-        );
-        const { error: fallbackErr } = await upsertWithQualificationFallback({});
-        profileErr = fallbackErr;
-        applicationNumber = formatLegacyCoachApplicationNumber(existingUser.id);
-        break;
-      }
-
-      // フォールバック採番時のユニーク制約衝突（23505）はリトライ
-      if (error.code === '23505' && !issued.usedRpc && attempt < maxAttempts) {
-        continue;
-      }
-
-      profileErr = error;
-      break;
-    }
-
-    if (profileErr) {
-      console.error('kcn_coach_profiles upsert error:', profileErr);
-      if (
-        reviewStatus === 'awaiting_photos' &&
-        (profileErr.code === '23514' || profileErr.code === '23502')
-      ) {
-        return NextResponse.json(
-          {
-            error:
-              '写真待ち（分割提出）用のDBマイグレーションが未適用です。マイグレーションSQL適用後にご利用ください。',
-          },
-          { status: 503 }
-        );
-      }
+    if (!appResult.ok) {
       return NextResponse.json(
-        { error: 'コーチプロフィールの保存に失敗しました。' },
-        { status: 500 }
+        { error: appResult.error },
+        { status: appResult.status }
       );
     }
+
+    const createdApplication = appResult.application;
+    const applicationNumber = appResult.applicationNumber;
 
     // QR連携トークンを使用済みにマークし、一時保存していた画像データを削除する
     if (consumedHandoffTokenId) {
@@ -487,6 +321,7 @@ export async function POST(req: NextRequest) {
         .from('kcn_coach_photo_tokens')
         .update({
           coach_id: existingUser.id,
+          application_id: createdApplication.id,
           application_number: applicationNumber,
           avatar_url: null,
           compliance_selfie_path: null,
@@ -510,6 +345,7 @@ export async function POST(req: NextRequest) {
       const issuedToken = await issueCoachPhotoToken(supabase, {
         purpose: 'application_followup',
         coachId: existingUser.id,
+        applicationId: createdApplication.id,
         applicationNumber,
       });
 
@@ -640,6 +476,7 @@ export async function POST(req: NextRequest) {
             `申請番号: ${applicationNumber}`,
             `ステータス: ${reviewStatus === 'awaiting_photos' ? '写真提出待ち' : '目視審査待ち'}`,
             `コーチID: ${existingUser.id}`,
+            `申請ID: ${createdApplication.id}`,
             `お名前: ${displayName}`,
             `メールアドレス: ${email}`,
             `肩書き: ${title}`,
@@ -694,6 +531,7 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({
       ok: true,
+      applicationId: createdApplication.id,
       coachId: existingUser.id,
       applicationNumber,
       confirmationEmailSent,

@@ -11,50 +11,17 @@ export interface DemandRequest {
 
 const DEMAND_STORAGE_KEY = 'kcn_demand_requests_v1';
 
-/** 初期デモ用の需要データ（テスト顧客は会員番号0035・テスト太郎のみ使用） */
-export const INITIAL_DEMAND_REQUESTS: DemandRequest[] = [
-  {
-    id: 'dem-1',
-    sportName: '跳び箱・マット運動',
-    areaName: '世田谷区',
-    note: '体育の授業前に5段を跳べるようになりたい',
-    contactEmail: 'test_taro@wellne.example.com',
-    createdAt: '2026-11-12T10:00:00+09:00',
-  },
-  {
-    id: 'dem-2',
-    sportName: '跳び箱・マット運動',
-    areaName: '世田谷区',
-    note: '単発60分で開脚跳びのコツを教えてほしい',
-    createdAt: '2026-11-13T15:30:00+09:00',
-  },
-  {
-    id: 'dem-3',
-    sportName: '自転車（補助輪外し）',
-    areaName: '目黒区',
-    note: '公園で1時間だけ補助輪なし練習を見てもらいたい',
-    createdAt: '2026-11-14T09:15:00+09:00',
-  },
-  {
-    id: 'dem-4',
-    sportName: 'なわとび・二重跳び',
-    areaName: '渋谷区',
-    note: '冬の体力測定に向けて二重跳びを習得したい',
-    createdAt: '2026-11-15T14:20:00+09:00',
-  },
-];
-
-/** 保存済みの需要リクエスト一覧を取得する（初期値＋ブラウザ保存分） */
+/** 保存済みの需要リクエスト一覧を取得する（ブラウザ保存分のみ・サンプルフォールバックなし） */
 export function loadDemandRequests(): DemandRequest[] {
-  if (typeof window === 'undefined') return INITIAL_DEMAND_REQUESTS;
+  if (typeof window === 'undefined') return [];
   try {
     const raw = localStorage.getItem(DEMAND_STORAGE_KEY);
-    if (!raw) return INITIAL_DEMAND_REQUESTS;
+    if (!raw) return [];
     const saved = JSON.parse(raw) as DemandRequest[];
-    if (!Array.isArray(saved)) return INITIAL_DEMAND_REQUESTS;
-    return [...saved, ...INITIAL_DEMAND_REQUESTS];
+    if (!Array.isArray(saved)) return [];
+    return saved;
   } catch {
-    return INITIAL_DEMAND_REQUESTS;
+    return [];
   }
 }
 
