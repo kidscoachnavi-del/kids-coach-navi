@@ -12,6 +12,7 @@ import {
   isValidCoachingExperienceYears,
   normalizeCoachQualificationsInput,
 } from '@/lib/kcn-coach-qualifications';
+import { evaluateCoachRegistrationIdentity } from '@/lib/kcn-auth-guards';
 import {
   hashOpaqueToken,
   isMissingPhotoTokenTableError,
@@ -132,6 +133,22 @@ export async function POST(req: NextRequest) {
       .ilike('email', email)
       .maybeSingle();
 
+    if (existingUser?.id) {
+      const identityCheck = evaluateCoachRegistrationIdentity({
+        authenticatedUserId,
+        existingUserId: existingUser.id,
+      });
+      if (!identityCheck.allowed) {
+        return NextResponse.json(
+          {
+            error: identityCheck.error,
+            requiresLogin: identityCheck.requiresLogin,
+          },
+          { status: identityCheck.status }
+        );
+      }
+    }
+
     if (existingUser?.id && existingUser.id !== authenticatedUserId) {
       const activeExistingApp = await appDb.findActiveApplicationByCoachId(
         existingUser.id
@@ -221,6 +238,19 @@ export async function POST(req: NextRequest) {
           (u) => u.email?.toLowerCase() === email.toLowerCase()
         );
         if (matchedAuth) {
+          const matchedIdentityCheck = evaluateCoachRegistrationIdentity({
+            authenticatedUserId,
+            existingUserId: matchedAuth.id,
+          });
+          if (!matchedIdentityCheck.allowed) {
+            return NextResponse.json(
+              {
+                error: matchedIdentityCheck.error,
+                requiresLogin: matchedIdentityCheck.requiresLogin,
+              },
+              { status: matchedIdentityCheck.status }
+            );
+          }
           authUserId = matchedAuth.id;
         } else {
           console.error('kcn coach createUser failed:', authErr);

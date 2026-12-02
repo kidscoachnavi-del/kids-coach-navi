@@ -208,7 +208,7 @@ export function validateChatMessage(text: string): DisintermediationCheckResult 
   const lineRegex = /(line\s*id|ライン\s*id|ID\s*[:：]\s*[a-zA-Z0-9._-]{4,}|LINE教えて|ライン交換)/gi;
   if (lineRegex.test(text)) {
     hasViolation = true;
-    reason = '外部SNSやLINEへの誘導が検出されました。トラブル防止・保険適用の対象外となるため禁止されています。';
+    reason = '外部SNSやLINEへの誘導が検出されました。トラブル防止および安全管理のため禁止されています。';
     masked = masked.replace(lineRegex, '【外部連絡先非表示】');
     detectedWord = 'LINE・SNS誘導';
   }
@@ -221,7 +221,7 @@ export function validateChatMessage(text: string): DisintermediationCheckResult 
   for (const word of ngWords) {
     if (text.toLowerCase().includes(word)) {
       hasViolation = true;
-      reason = `直接金銭授受や中抜きを示唆する語句（「${word}」）が検出されました。全レッスンはStripe決済および保険付帯の対象となります。`;
+      reason = `直接金銭授受や中抜きを示唆する語句（「${word}」）が検出されました。全レッスンはプラットフォーム内のStripe決済をご利用ください。`;
       detectedWord = word;
       masked = masked.replaceAll(word, '【規約禁止ワード】');
       break;

@@ -22,8 +22,6 @@ const WEEKDAY_HEADERS = ['日', '月', '火', '水', '木', '金', '土'] as con
 
 const DURATION_OPTIONS = [
   { minutes: 60, label: '60分', badge: '標準' },
-  { minutes: 90, label: '90分', badge: 'じっくり' },
-  { minutes: 120, label: '120分', badge: '集中' },
 ] as const;
 
 /** HH:MM 形式の時刻に指定分数を加算した HH:MM 文字列を返す */
@@ -106,10 +104,8 @@ export default function BookingCalendarSection({
   // 選択中の日付
   const [selectedDate, setSelectedDate] = useState<string>(firstAvailableDate);
 
-  // 選択中の1コマ受講時間（分）
-  const [selectedDuration, setSelectedDuration] = useState<number>(
-    coach.durationMinutes || 60
-  );
+  // 選択中の1コマ受講時間（12月は60分固定）
+  const [selectedDuration] = useState<number>(60);
 
   // 選択時間に合わせたレッスン料金（税込・交通費込）
   const calculatedPrice = useMemo(
@@ -490,7 +486,7 @@ export default function BookingCalendarSection({
           </span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 gap-2.5">
           {DURATION_OPTIONS.map((opt) => {
             const active = selectedDuration === opt.minutes;
             const optPrice = calcLessonPrice(
@@ -499,17 +495,15 @@ export default function BookingCalendarSection({
               opt.minutes
             );
             return (
-              <button
+              <div
                 key={opt.minutes}
-                type="button"
-                onClick={() => setSelectedDuration(opt.minutes)}
-                className={`px-4 py-3 sm:p-3.5 rounded-2xl border text-left transition-all cursor-pointer flex sm:flex-col items-center sm:items-stretch justify-between gap-2 ${
+                className={`px-4 py-3 sm:p-3.5 rounded-2xl border text-left flex items-center justify-between gap-2 ${
                   active
                     ? 'bg-[#2C2B29] text-white border-[#2C2B29] shadow-xs'
-                    : 'bg-[#FDFBF7] border-[#EADBCC] hover:border-[#E3644F] text-[#2C2B29]'
+                    : 'bg-[#FDFBF7] border-[#EADBCC] text-[#2C2B29]'
                 }`}
               >
-                <div className="flex items-center sm:justify-between gap-2">
+                <div className="flex items-center gap-2">
                   <span className="font-heading text-base font-extrabold whitespace-nowrap">
                     {opt.label}
                   </span>
@@ -530,7 +524,7 @@ export default function BookingCalendarSection({
                 >
                   ¥{optPrice.toLocaleString()}
                 </span>
-              </button>
+              </div>
             );
           })}
         </div>

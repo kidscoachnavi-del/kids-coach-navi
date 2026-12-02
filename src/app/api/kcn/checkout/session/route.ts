@@ -1,13 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { stripe, hasStripeSecretKey } from '@/lib/stripe';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { createClient } from '@/lib/supabase/server';
+import {
+  evaluateCheckoutCustomerIdentity,
+  isUuid,
+  resolveAppOrigin,
+} from '@/lib/kcn-auth-guards';
 import {
   canCoachPublishOrConfirmBooking,
   createSupabaseConnectDbAdapter,
 } from '@/lib/kcn-stripe-connect';
-
-const isUuid = (v?: string) =>
-  Boolean(v && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v));
 
 /**
  * 初回決済・通常決済用の Stripe Checkout Session 作成API
@@ -29,9 +32,6 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const {
       slotId,
-      serviceId,
-      parentId,
-      coachId,
       parentName,
       parentEmail,
       parentPhone,
@@ -42,9 +42,6 @@ export async function POST(req: NextRequest) {
       saveForFuture = true,
     } = body as {
       slotId: string;
-      serviceId?: string;
-      parentId?: string;
-      coachId?: string;
       parentName?: string;
       parentEmail?: string;
       parentPhone?: string;
@@ -55,38 +52,36 @@ export async function POST(req: NextRequest) {
       saveForFuture?: boolean;
     };
 
-    if (!slotId || !studentName) {
+    const trimmedStudentName = typeof studentName === 'string' ? studentName.trim() : '';
+    const trimmedParentEmail = typeof parentEmail === 'string' ? parentEmail.trim() : '';
+    const trimmedParentName = typeof parentName === 'string' ? parentName.trim() : '';
+
+    if (!slotId || !trimmedStudentName) {
       return NextResponse.json(
         { error: '必須パラメータ（予約枠・お子様のお名前）が不足しています。' },
         { status: 400 }
       );
     }
 
-    const supabase = createAdminClient();
-    const appUrl =
-      process.env.NEXT_PUBLIC_APP_URL ||
-      req.nextUrl.origin ||
-      'https://kids-coach-navi.com';
-
-    // スロット解決（UUIDなら直接参照、モックID時は未予約スロットを1件取得して検証）
-    let resolvedSlot: { id: string; service_id: string; coach_id: string; is_booked: boolean } | null = null;
-    if (isUuid(slotId)) {
-      const { data } = await supabase
-        .from('kcn_service_slots')
-        .select('id, service_id, coach_id, is_booked')
-        .eq('id', slotId)
-        .single();
-      resolvedSlot = data;
-    } else {
-      const { data } = await supabase
-        .from('kcn_service_slots')
-        .select('id, service_id, coach_id, is_booked')
-        .eq('is_booked', false)
-        .order('created_at', { ascending: true })
-        .limit(1)
-        .maybeSingle();
-      resolvedSlot = data;
+    if (!isUuid(slotId)) {
+      return NextResponse.json(
+        { error: '予約枠IDの形式が不正です。' },
+        { status: 400 }
+      );
     }
+
+    const supabase = createAdminClient();
+    const appUrl = resolveAppOrigin(req.nextUrl.origin, {
+      NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+      NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    });
+
+    // UUID で対象予約枠を厳格に解決（非UUIDフォールバック・サービス/コーチ差し替えは禁止）
+    const { data: resolvedSlot } = await supabase
+      .from('kcn_service_slots')
+      .select('id, service_id, coach_id, is_booked')
+      .eq('id', slotId.trim())
+      .maybeSingle();
 
     if (!resolvedSlot) {
       return NextResponse.json(
@@ -101,8 +96,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const resolvedServiceId = isUuid(serviceId) ? serviceId! : resolvedSlot.service_id;
-    const resolvedCoachId = isUuid(coachId) ? coachId! : resolvedSlot.coach_id;
+    const resolvedServiceId = resolvedSlot.service_id;
+    const resolvedCoachId = resolvedSlot.coach_id;
 
     // 決定事項1: 予約の確定は担当コーチの review_status='approved' かつ connect_status='active' を条件とする
     const connectDb = createSupabaseConnectDbAdapter(supabase);
@@ -117,53 +112,121 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // 保護者ユーザー解決（parentId UUID → メール/会員番号検索 → 新規Auth/KCNユーザー作成）
+    // ログインセッションを確認（未認証リクエストによる既存顧客・他者IDの引き当てを遮断）
+    let authUser: { id: string; email?: string | null; user_metadata?: Record<string, unknown> } | null = null;
+    try {
+      const authClient = await createClient();
+      const {
+        data: { user },
+      } = await authClient.auth.getUser();
+      if (user?.id) {
+        authUser = user;
+      }
+    } catch {
+      // 未ログインとして扱う
+    }
+
     let parentUser: { id: string; email: string; name: string; stripe_customer_id: string | null } | null = null;
-    if (isUuid(parentId)) {
-      const { data } = await supabase
+
+    if (authUser?.id) {
+      const { data: existingAuthUser } = await supabase
         .from('kcn_users')
         .select('id, email, name, stripe_customer_id')
-        .eq('id', parentId!)
+        .eq('id', authUser.id)
         .maybeSingle();
-      parentUser = data;
-    }
-    if (!parentUser && parentEmail) {
-      const { data } = await supabase
-        .from('kcn_users')
-        .select('id, email, name, stripe_customer_id')
-        .eq('email', parentEmail.trim())
-        .maybeSingle();
-      parentUser = data;
-    }
-    if (!parentUser && membershipNumber) {
-      const { data } = await supabase
-        .from('kcn_users')
-        .select('id, email, name, stripe_customer_id')
-        .eq('membership_number', membershipNumber.trim())
-        .maybeSingle();
-      parentUser = data;
-    }
-    if (!parentUser && parentEmail) {
-      const { data: authCreated, error: authErr } = await supabase.auth.admin.createUser({
-        email: parentEmail.trim(),
-        email_confirm: true,
-        user_metadata: { name: parentName || '保護者様', role: 'parent' },
-      });
-      if (!authErr && authCreated?.user) {
-        const { data: inserted } = await supabase
+
+      if (existingAuthUser) {
+        parentUser = existingAuthUser;
+      } else {
+        const resolvedEmail = trimmedParentEmail || authUser.email || '';
+        const metaName =
+          typeof authUser.user_metadata?.name === 'string'
+            ? authUser.user_metadata.name
+            : '';
+        const { data: inserted, error: insertErr } = await supabase
           .from('kcn_users')
           .insert({
-            id: authCreated.user.id,
+            id: authUser.id,
             role: 'parent',
-            name: parentName || '保護者様',
-            email: parentEmail.trim(),
-            phone: parentPhone || null,
-            membership_number: membershipNumber || null,
+            name: trimmedParentName || metaName || '保護者様',
+            email: resolvedEmail,
+            phone: parentPhone?.trim() || null,
+            membership_number: membershipNumber?.trim() || null,
           })
           .select('id, email, name, stripe_customer_id')
           .single();
+
+        if (insertErr || !inserted) {
+          return NextResponse.json(
+            { error: 'ユーザー情報の保存に失敗しました。' },
+            { status: 500 }
+          );
+        }
         parentUser = inserted;
       }
+    } else {
+      if (!trimmedParentEmail || !trimmedParentEmail.includes('@')) {
+        return NextResponse.json(
+          { error: '正しいメールアドレスをご入力ください。' },
+          { status: 400 }
+        );
+      }
+
+      const { data: emailMatch } = await supabase
+        .from('kcn_users')
+        .select('id')
+        .ilike('email', trimmedParentEmail)
+        .maybeSingle();
+
+      const identityCheck = evaluateCheckoutCustomerIdentity({
+        authenticatedUserId: null,
+        existingEmailUserId: emailMatch?.id ?? null,
+      });
+
+      if (identityCheck.mode === 'reject') {
+        return NextResponse.json(
+          { error: identityCheck.error, requiresLogin: identityCheck.requiresLogin },
+          { status: identityCheck.status }
+        );
+      }
+
+      const { data: authCreated, error: authErr } = await supabase.auth.admin.createUser({
+        email: trimmedParentEmail,
+        email_confirm: true,
+        user_metadata: { name: trimmedParentName || '保護者様', role: 'parent' },
+      });
+
+      if (authErr || !authCreated?.user) {
+        return NextResponse.json(
+          {
+            error:
+              'このメールアドレスは既に登録されているか、アカウントを作成できませんでした。ログインしてから予約を進めてください。',
+            requiresLogin: true,
+          },
+          { status: 409 }
+        );
+      }
+
+      const { data: inserted, error: insertErr } = await supabase
+        .from('kcn_users')
+        .insert({
+          id: authCreated.user.id,
+          role: 'parent',
+          name: trimmedParentName || '保護者様',
+          email: trimmedParentEmail,
+          phone: parentPhone?.trim() || null,
+          membership_number: membershipNumber?.trim() || null,
+        })
+        .select('id, email, name, stripe_customer_id')
+        .single();
+
+      if (insertErr || !inserted) {
+        return NextResponse.json(
+          { error: '保護者アカウントの作成に失敗しました。' },
+          { status: 500 }
+        );
+      }
+      parentUser = inserted;
     }
 
     const { data: service } = await supabase
@@ -182,7 +245,7 @@ export async function POST(req: NextRequest) {
     const slot = resolvedSlot;
     const finalCoachId = resolvedCoachId;
 
-    // Stripe Customer 取得または新規作成（ワンクリック決済用）
+    // Stripe Customer 取得または新規作成
     let stripeCustomerId = parentUser.stripe_customer_id;
     if (!stripeCustomerId) {
       const customer = await stripe.customers.create({
@@ -213,7 +276,7 @@ export async function POST(req: NextRequest) {
         total_amount: totalAmount,
         platform_fee: platformFee,
         coach_payout: coachPayout,
-        student_name: studentName,
+        student_name: trimmedStudentName,
         student_age: studentAge || '',
         notes: notes || '',
       })
@@ -226,6 +289,8 @@ export async function POST(req: NextRequest) {
         { status: 500 }
       );
     }
+
+    const shouldSaveForFuture = Boolean(authUser?.id) && Boolean(saveForFuture);
 
     // Stripe Checkout Session 作成
     const session = await stripe.checkout.sessions.create({
@@ -245,7 +310,7 @@ export async function POST(req: NextRequest) {
         },
       ],
       payment_intent_data: {
-        ...(saveForFuture ? { setup_future_usage: 'off_session' } : {}),
+        ...(shouldSaveForFuture ? { setup_future_usage: 'off_session' } : {}),
         transfer_group: booking.id,
         metadata: {
           kcn_booking_id: booking.id,

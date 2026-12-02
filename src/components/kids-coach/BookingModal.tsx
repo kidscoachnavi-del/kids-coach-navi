@@ -28,31 +28,23 @@ export default function BookingModal({
   durationMinutes,
   priceAmount,
 }: BookingModalProps) {
-  const effectiveDuration = durationMinutes ?? coach.durationMinutes;
+  const effectiveDuration = durationMinutes ?? coach.durationMinutes ?? 60;
   const effectivePrice = priceAmount ?? coach.hourlyRate;
   // フォーム状態
   const [parentName, setParentName] = useState('');
   const [parentEmail, setParentEmail] = useState('');
-  const [childAge, setChildAge] = useState('小学2年生 (7歳)');
+  const [studentName, setStudentName] = useState('');
+  const [childAge, setChildAge] = useState('');
   const [concern, setConcern] = useState('');
   const [location, setLocation] = useState('');
   const [phone, setPhone] = useState('');
   const [membershipNumber, setMembershipNumber] = useState('');
 
-  // Stripe遷移状態・規約同意状態・デモ表示制御
+  // Stripe遷移状態・規約同意状態
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+  const [submitRequiresLogin, setSubmitRequiresLogin] = useState(false);
   const [agreedToTerms, setAgreedToTerms] = useState(false);
-  const [showDemoTools, setShowDemoTools] = useState(
-    process.env.NODE_ENV !== 'production'
-  );
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('demo') === '1') setShowDemoTools(true);
-    }
-  }, []);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -70,23 +62,13 @@ export default function BookingModal({
 
   if (!isOpen) return null;
 
-  // テスト太郎（会員番号0035）自動入力ヘルパー
-  const handleSetTestTaro = () => {
-    setParentName('テスト太郎');
-    setParentEmail('test_taro@wellne.example.com');
-    setMembershipNumber('0035');
-    setChildAge('小学2年生 (7歳)');
-    setConcern('運動会前の走り方フォーム改善とスタートダッシュ克服');
-    setLocation('駒沢オリンピック公園 中央広場');
-    setPhone('090-0000-0035');
-  };
-
   const handleSubmitToStripe = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!agreedToTerms || isSubmitting) return;
 
     setIsSubmitting(true);
     setSubmitError(null);
+    setSubmitRequiresLogin(false);
 
     try {
       const res = await fetch('/api/kcn/checkout/session', {
@@ -94,20 +76,21 @@ export default function BookingModal({
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           slotId: slot.id,
-          parentName,
-          parentEmail,
-          parentPhone: phone,
-          membershipNumber,
-          studentName: parentName,
-          studentAge: childAge,
-          notes: `${concern}${location ? `（希望場所: ${location}）` : ''}`,
-          saveForFuture: true,
+          parentName: parentName.trim(),
+          parentEmail: parentEmail.trim(),
+          parentPhone: phone.trim(),
+          membershipNumber: membershipNumber.trim(),
+          studentName: studentName.trim(),
+          studentAge: childAge.trim(),
+          notes: `${concern.trim()}${location.trim() ? `（希望場所: ${location.trim()}）` : ''}`,
+          saveForFuture: false,
         }),
       });
       const data = await res.json();
 
       if (!res.ok || !data?.checkoutUrl) {
         setSubmitError(data?.error || '決済画面の起動に失敗しました。');
+        setSubmitRequiresLogin(Boolean(data?.requiresLogin));
         setIsSubmitting(false);
         return;
       }
@@ -173,24 +156,6 @@ export default function BookingModal({
             </div>
           </div>
 
-          {/* テスト支援ボタン（開発環境・?demo=1のみ表示） */}
-          {showDemoTools && (
-            <div className="px-6 pt-4 pb-1">
-              <div className="p-3 rounded-2xl bg-white border border-[#EADBCC] flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                <div className="text-xs text-[#2C2B29] font-bold whitespace-nowrap">
-                  テスト検証用顧客プリセット
-                </div>
-                <button
-                  type="button"
-                  onClick={handleSetTestTaro}
-                  className="text-[11px] font-bold px-3 py-1.5 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white transition-colors cursor-pointer whitespace-nowrap self-start sm:self-auto"
-                >
-                  会員番号0035（テスト太郎）を適用
-                </button>
-              </div>
-            </div>
-          )}
-
           {/* 入力フォーム（ここだけ縦スクロール） */}
           <form onSubmit={handleSubmitToStripe} className="p-5 sm:p-6 space-y-4 overflow-y-auto flex-1">
             {/* 保護者氏名 */}
@@ -226,13 +191,28 @@ export default function BookingModal({
             {/* 会員番号（任意） */}
             <div>
               <label className="block text-xs font-bold text-[#2C2B29] mb-1">
-                会員番号（既存会員の方）
+                会員番号（既存会員の方・任意）
               </label>
               <input
                 type="text"
-                placeholder="例: 0035"
+                placeholder="任意（お持ちの方のみ）"
                 value={membershipNumber}
                 onChange={(e) => setMembershipNumber(e.target.value)}
+                className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-white text-sm font-bold text-[#2C2B29] focus:outline-none focus:ring-2 focus:ring-[#E3644F]"
+              />
+            </div>
+
+            {/* お子様のお名前 */}
+            <div>
+              <label className="block text-xs font-bold text-[#2C2B29] mb-1">
+                お子様のお名前 <span className="text-[#E3644F]">*</span>
+              </label>
+              <input
+                type="text"
+                required
+                placeholder="例: 山田 太郎"
+                value={studentName}
+                onChange={(e) => setStudentName(e.target.value)}
                 className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-white text-sm font-bold text-[#2C2B29] focus:outline-none focus:ring-2 focus:ring-[#E3644F]"
               />
             </div>
@@ -293,7 +273,7 @@ export default function BookingModal({
               <input
                 type="tel"
                 required
-                placeholder="090-0000-0035"
+                placeholder="090-1234-5678"
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-white text-sm font-bold text-[#2C2B29] focus:outline-none focus:ring-2 focus:ring-[#E3644F]"
@@ -328,14 +308,32 @@ export default function BookingModal({
                   >
                     プライバシーポリシー
                   </Link>
+                  および
+                  <Link
+                    href="/tokushoho"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="font-bold text-[#3E8E84] underline hover:text-[#2f7169]"
+                  >
+                    キャンセルポリシー（特商法表記）
+                  </Link>
                   に同意します <span className="text-[#E3644F] font-bold">*</span>
                 </span>
               </label>
             </div>
 
             {submitError && (
-              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold">
-                {submitError}
+              <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold space-y-1.5">
+                <p>{submitError}</p>
+                {submitRequiresLogin && (
+                  <Link
+                    href={`/login?redirectTo=${encodeURIComponent(`/checkout/${slot.id}`)}`}
+                    className="inline-flex items-center gap-1 text-[#3E8E84] underline hover:text-[#2f7169]"
+                  >
+                    <span>ログイン画面へ進む（メールリンクでログイン可能）</span>
+                    <ChevronRight className="w-3.5 h-3.5 shrink-0" />
+                  </Link>
+                )}
               </div>
             )}
 

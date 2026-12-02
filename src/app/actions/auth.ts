@@ -1,11 +1,14 @@
 'use server'
 
-import { createClient } from '@/lib/supabase/server'
+import { headers } from 'next/headers'
 import { redirect } from 'next/navigation'
+import { createClient } from '@/lib/supabase/server'
+import { resolveAppOrigin, sanitizeRedirectPath } from '@/lib/kcn-auth-guards'
 
 export async function updatePassword(formData: FormData) {
     const password = formData.get('password') as string
     const confirmPassword = formData.get('confirmPassword') as string
+    const safeRedirect = sanitizeRedirectPath(formData.get('redirectTo') as string, '')
 
     if (password !== confirmPassword) {
         return { error: 'パスワードが一致しません。' }
@@ -17,7 +20,7 @@ export async function updatePassword(formData: FormData) {
 
     const supabase = await createClient()
 
-    // 1. Update Supabase Auth Password
+    // 1. Supabase Auth のパスワードを更新
     const { error: authError } = await supabase.auth.updateUser({
         password: password
     })
@@ -26,8 +29,10 @@ export async function updatePassword(formData: FormData) {
         return { error: `パスワード更新エラー: ${authError.message}` }
     }
 
-    // 2. Update Profile flag
+    // 2. プロフィールフラグとロールを取得
     const { data: { user } } = await supabase.auth.getUser()
+    let targetPath = safeRedirect || '/'
+
     if (user) {
         const { error: profileError } = await supabase
             .from('profiles')
@@ -36,26 +41,49 @@ export async function updatePassword(formData: FormData) {
 
         if (profileError) {
             console.error('Profile flag update error:', profileError)
-            // Continue anyway as password is changed
+        }
+
+        if (!safeRedirect) {
+            const { data: kcnUser } = await supabase
+                .from('kcn_users')
+                .select('role')
+                .eq('id', user.id)
+                .maybeSingle()
+
+            if (kcnUser?.role === 'admin' || user.email?.toLowerCase() === 'info@swim-partners.com') {
+                targetPath = '/admin/kcn'
+            } else if (kcnUser?.role === 'coach') {
+                targetPath = '/coach/dashboard'
+            } else if (kcnUser?.role === 'parent') {
+                targetPath = '/chat'
+            }
         }
     }
 
-    // 3. Redirect to home
-    redirect('/')
+    // 3. 指定先またはロール別の画面へ遷移
+    redirect(targetPath)
 }
 
 export async function resetPassword(formData: FormData) {
-    const email = formData.get('email') as string
+    const email = (formData.get('email') as string | null)?.trim() || ''
+    const safeRedirect = sanitizeRedirectPath(formData.get('redirectTo') as string, '')
     const supabase = await createClient()
-    const headersList = await import('next/headers').then(mod => mod.headers())
-    const origin = headersList.get('origin') || process.env.NEXT_PUBLIC_SITE_URL || 'http://localhost:3000'
+    const headersList = await headers()
+    const origin = resolveAppOrigin(headersList.get('origin'), {
+        NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+        NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+    })
 
     if (!email) {
         return { error: 'メールアドレスを入力してください。' }
     }
 
+    const nextTarget = safeRedirect
+        ? `/update-password?redirectTo=${encodeURIComponent(safeRedirect)}`
+        : '/update-password'
+
     const { error } = await supabase.auth.resetPasswordForEmail(email, {
-        redirectTo: `${origin}/auth/callback?next=/update-password`,
+        redirectTo: `${origin}/auth/callback?next=${encodeURIComponent(nextTarget)}`,
     })
 
     if (error) {

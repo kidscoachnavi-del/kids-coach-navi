@@ -554,12 +554,19 @@ export default function ChatClient({
           </div>
 
           {initialAuthRequired ? (
-            <div className="bg-white rounded-3xl border border-[#EADBCC] p-8 text-center space-y-3 mt-2">
+            <div className="bg-white rounded-3xl border border-[#EADBCC] p-6 sm:p-8 text-center space-y-3 mt-2">
               <p className="font-heading text-base font-bold text-[#2C2B29]">
                 チャットの利用にはログインが必要です
               </p>
-              <p className="text-xs text-[#5E5B54]">
+              {loginRedirectTo.includes('paid=1') && (
+                <p className="text-xs font-bold text-[#3E8E84] bg-[#D2E7DF]/40 border border-[#3E8E84]/30 rounded-xl px-3.5 py-2 inline-block">
+                  お支払いは完了しています。ログインするとコーチとの専用チャットが開きます。
+                </p>
+              )}
+              <p className="text-xs text-[#5E5B54] leading-relaxed">
                 ご予約やチャット内容の閲覧・メッセージ送信には、ご登録アカウントでのログインが必要です。
+                <br />
+                初めてご利用の方（パスワード未設定の方）は、ログイン画面の「メールリンク」タブからご登録メールアドレス宛にログインリンクを送信してください。
               </p>
               <Link
                 href={loginHref}
