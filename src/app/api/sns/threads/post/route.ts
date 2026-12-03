@@ -7,7 +7,8 @@ export const maxDuration = 60;
 
 const THREADS_API_BASE_URL = 'https://graph.threads.net/v1.0';
 const MAX_TEXT_LENGTH = 500;
-const POLL_TIMEOUT_MS = 60_000;
+// Vercel maxDuration(60秒) に対して安全マージンを確保するためポーリング上限を50秒に設定
+const POLL_TIMEOUT_MS = 50_000;
 const POLL_INTERVAL_MS = 2_000;
 const REQUEST_TIMEOUT_MS = 15_000;
 

@@ -53,6 +53,7 @@ export interface ConnectBookingRecord {
   reversal_error: string | null;
   stripe_refund_id: string | null;
   refunded_at: string | null;
+  slot_start_time?: string | null;
   slot_end_time: string | null;
 }
 
@@ -447,7 +448,7 @@ export function createSupabaseConnectDbAdapter(supabase: SupabaseClient): KcnCon
     async getBookingById(bookingId: string) {
       const { data, error } = await supabase
         .from('kcn_bookings')
-        .select('*, slot:kcn_service_slots(end_time)')
+        .select('*, slot:kcn_service_slots(start_time, end_time)')
         .eq('id', bookingId)
         .maybeSingle();
 
@@ -458,7 +459,7 @@ export function createSupabaseConnectDbAdapter(supabase: SupabaseClient): KcnCon
     async getBookingByPaymentIntentId(paymentIntentId: string) {
       const { data, error } = await supabase
         .from('kcn_bookings')
-        .select('*, slot:kcn_service_slots(end_time)')
+        .select('*, slot:kcn_service_slots(start_time, end_time)')
         .eq('stripe_payment_intent_id', paymentIntentId)
         .maybeSingle();
 
@@ -517,6 +518,10 @@ export function createSupabaseConnectDbAdapter(supabase: SupabaseClient): KcnCon
 function mapRawBookingRow(row: Record<string, unknown>): ConnectBookingRecord {
   const rawSlot = row.slot;
   const slotObj = Array.isArray(rawSlot) ? rawSlot[0] : rawSlot;
+  const slotStartTime =
+    slotObj && typeof slotObj === 'object' && 'start_time' in slotObj
+      ? String((slotObj as { start_time?: unknown }).start_time || '')
+      : null;
   const slotEndTime =
     slotObj && typeof slotObj === 'object' && 'end_time' in slotObj
       ? String((slotObj as { end_time?: unknown }).end_time || '')
@@ -559,8 +564,26 @@ function mapRawBookingRow(row: Record<string, unknown>): ConnectBookingRecord {
         ? row.stripe_refund_id.trim()
         : null,
     refunded_at: typeof row.refunded_at === 'string' ? row.refunded_at : null,
+    slot_start_time: slotStartTime || null,
     slot_end_time: slotEndTime || null,
   };
+}
+
+/**
+ * 返金時に予約枠を解放してよいか判定する（過去枠の再オープンを防止）
+ */
+function shouldReleaseSlotOnRefund(
+  booking: ConnectBookingRecord,
+  now: Date
+): boolean {
+  if (!booking.slot_start_time) {
+    return true;
+  }
+  const startMs = new Date(booking.slot_start_time).getTime();
+  if (Number.isNaN(startMs)) {
+    return false;
+  }
+  return startMs > now.getTime();
 }
 
 /**
@@ -1098,10 +1121,12 @@ export async function retryFailedBookingTransfer(params: {
     };
   }
 
+  // 決定論的な冪等キー（直前試行時刻ベース）を使用し、同時クリックによる二重送金を防止
+  const retryAttemptSeed = booking.transfer_attempted_at || 'initial';
   const res = await executeBookingTransferInternal({
     booking,
     coach,
-    idempotencyKey: `kcn_transfer_retry_${booking.id}_${now.getTime()}`,
+    idempotencyKey: `kcn_transfer_retry_${booking.id}_${retryAttemptSeed}`,
     nowIso,
     db: params.db,
     stripeClient: params.stripeClient,
@@ -1207,7 +1232,9 @@ export async function refundBookingWithReversalGuard(params: {
               kcn_booking_id: booking.id,
             },
           },
-          { idempotencyKey: `kcn_reversal_${booking.id}_${now.getTime()}` }
+          {
+            idempotencyKey: `kcn_reversal_${booking.id}_${remainingToReverse}_${booking.reversal_manual_required ? 'manual' : 'auto'}`,
+          }
         );
         reversalId = reversal.id;
       }
@@ -1256,7 +1283,7 @@ export async function refundBookingWithReversalGuard(params: {
       { idempotencyKey: `kcn_refund_${booking.id}` }
     );
 
-    await Promise.all([
+    const postRefundTasks: Array<Promise<void>> = [
       params.db.updateBookingTransferFields(booking.id, {
         status: 'cancelled',
         stripe_refund_id: refund.id,
@@ -1264,8 +1291,12 @@ export async function refundBookingWithReversalGuard(params: {
         reversal_manual_required: false,
         reversal_error: null,
       }),
-      params.db.setSlotBooked(booking.slot_id, false),
-    ]);
+    ];
+    // 開始時刻前の未来枠のみ解放（過去枠の再オープンを防止）
+    if (shouldReleaseSlotOnRefund(booking, now)) {
+      postRefundTasks.push(params.db.setSlotBooked(booking.slot_id, false));
+    }
+    await Promise.all(postRefundTasks);
 
     return {
       ok: true,
@@ -1320,51 +1351,66 @@ export async function handleChargeRefundedWebhook(params: {
   let reversalError = booking.reversal_error;
 
   if (booking.stripe_transfer_id && !reversalId) {
-    try {
-      const currentTransfer = await params.stripeClient.transfers.retrieve(
-        booking.stripe_transfer_id
-      );
-      if (
-        currentTransfer.reversed ||
-        currentTransfer.amount_reversed >= booking.coach_payout
-      ) {
-        reversalId =
-          currentTransfer.reversals?.data?.[0]?.id || 'already_reversed';
-        reversalManualRequired = false;
-        reversalError = null;
-      } else {
-        const remainingToReverse = Math.max(
-          0,
-          booking.coach_payout - (currentTransfer.amount_reversed || 0)
-        );
-        const createdReversal = await params.stripeClient.transfers.createReversal(
-          booking.stripe_transfer_id,
-          {
-            amount: remainingToReverse,
-            description: `キッズコーチナビ Webhook返金に伴う送金取消 (予約ID: ${booking.id})`,
-            metadata: {
-              kcn_booking_id: booking.id,
-              triggered_by: 'charge.refunded',
-            },
-          }
-        );
-        reversalId = createdReversal.id;
-        reversalManualRequired = false;
-        reversalError = null;
-      }
-    } catch (err) {
+    if (!params.isFullRefund) {
+      // 部分返金時は全額Reversalせず、運営による手動調整フラグを記録する
       reversalManualRequired = true;
-      reversalError = formatErrorMessage(err);
-      console.error('handleChargeRefundedWebhook reversal failed:', {
+      reversalError =
+        '部分返金が検出されたため自動送金取消（全額Reversal）をスキップしました。返金額に応じて手動で調整してください。';
+      console.warn('handleChargeRefundedWebhook partial refund requires manual reversal:', {
         bookingId: booking.id,
         transferId: booking.stripe_transfer_id,
-        error: reversalError,
+        refundId: params.refundId || null,
       });
+    } else {
+      try {
+        const currentTransfer = await params.stripeClient.transfers.retrieve(
+          booking.stripe_transfer_id
+        );
+        if (
+          currentTransfer.reversed ||
+          currentTransfer.amount_reversed >= booking.coach_payout
+        ) {
+          reversalId =
+            currentTransfer.reversals?.data?.[0]?.id || 'already_reversed';
+          reversalManualRequired = false;
+          reversalError = null;
+        } else {
+          const remainingToReverse = Math.max(
+            0,
+            booking.coach_payout - (currentTransfer.amount_reversed || 0)
+          );
+          const createdReversal = await params.stripeClient.transfers.createReversal(
+            booking.stripe_transfer_id,
+            {
+              amount: remainingToReverse,
+              description: `キッズコーチナビ Webhook返金に伴う送金取消 (予約ID: ${booking.id})`,
+              metadata: {
+                kcn_booking_id: booking.id,
+                triggered_by: 'charge.refunded',
+              },
+            },
+            {
+              idempotencyKey: `kcn_webhook_reversal_${booking.id}_${params.refundId || 'full'}`,
+            }
+          );
+          reversalId = createdReversal.id;
+          reversalManualRequired = false;
+          reversalError = null;
+        }
+      } catch (err) {
+        reversalManualRequired = true;
+        reversalError = formatErrorMessage(err);
+        console.error('handleChargeRefundedWebhook reversal failed:', {
+          bookingId: booking.id,
+          transferId: booking.stripe_transfer_id,
+          error: reversalError,
+        });
+      }
     }
   }
 
   if (params.isFullRefund) {
-    await Promise.all([
+    const webhookRefundTasks: Array<Promise<void>> = [
       params.db.updateBookingTransferFields(booking.id, {
         status: 'cancelled',
         stripe_refund_id:
@@ -1374,8 +1420,12 @@ export async function handleChargeRefundedWebhook(params: {
         reversal_manual_required: reversalManualRequired,
         reversal_error: reversalError,
       }),
-      params.db.setSlotBooked(booking.slot_id, false),
-    ]);
+    ];
+    // 開始時刻前の未来枠のみ解放（過去枠の再オープンを防止）
+    if (shouldReleaseSlotOnRefund(booking, now)) {
+      webhookRefundTasks.push(params.db.setSlotBooked(booking.slot_id, false));
+    }
+    await Promise.all(webhookRefundTasks);
   } else {
     await params.db.updateBookingTransferFields(booking.id, {
       stripe_transfer_reversal_id: reversalId,

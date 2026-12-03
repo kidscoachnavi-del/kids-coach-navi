@@ -1,15 +1,43 @@
 import { NextRequest, NextResponse } from 'next/server';
-import nodemailer from 'nodemailer';
+import { KCN_CONTACT_EMAIL, sendKcnMail } from '@/lib/kcn-email';
+import {
+  checkInMemoryRateLimit,
+  extractClientIp,
+} from '@/lib/kcn-auth-guards';
 
-const CONTACT_RECIPIENT =
-  process.env.CONTACT_TO_EMAIL || 'info.swimpartners@gmail.com';
+const MAX_NAME_LENGTH = 100;
+const MAX_EMAIL_LENGTH = 254;
+const MAX_CATEGORY_LENGTH = 80;
+const MAX_MESSAGE_LENGTH = 4000;
+const CONTACT_RATE_LIMIT = 5;
+const CONTACT_RATE_WINDOW_MS = 10 * 60 * 1000;
 
 /**
  * お問い合わせフォーム送信受付 API (/api/kcn/contact)
- * 未ログインでも利用可能。SMTP設定がある場合は info.swimpartners@gmail.com へメール送信し、
- * GOOGLE_CHAT_WEBHOOK_URL が設定されている場合は Google Chat にも通知する。
+ * - 未ログインでも利用可能（IPレート制限・文字数上限あり）
+ * - SMTP / Google Chat / GAS スプレッドシートを個別に実行し、一部失敗でも他チャネルへフォールバックする
+ * - すべての通知チャネルが未設定または失敗した場合は HTTP 503 を返しサイレント消失を防止する
  */
 export async function POST(req: NextRequest) {
+  const clientIp = extractClientIp(req.headers);
+  const rateLimit = checkInMemoryRateLimit({
+    key: `contact:${clientIp}`,
+    limit: CONTACT_RATE_LIMIT,
+    windowMs: CONTACT_RATE_WINDOW_MS,
+  });
+  if (!rateLimit.allowed) {
+    return NextResponse.json(
+      {
+        error:
+          '短時間に多数の送信が行われました。しばらく時間をおいて再度お試しください。',
+      },
+      {
+        status: 429,
+        headers: { 'Retry-After': String(rateLimit.retryAfterSec) },
+      }
+    );
+  }
+
   try {
     const body = await req.json();
     const name = typeof body?.name === 'string' ? body.name.trim() : '';
@@ -24,6 +52,18 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    if (
+      name.length > MAX_NAME_LENGTH ||
+      email.length > MAX_EMAIL_LENGTH ||
+      category.length > MAX_CATEGORY_LENGTH ||
+      message.length > MAX_MESSAGE_LENGTH
+    ) {
+      return NextResponse.json(
+        { error: '入力文字数が上限を超えています。内容を短くして再度お試しください。' },
+        { status: 400 }
+      );
+    }
+
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     if (!emailRegex.test(email)) {
       return NextResponse.json(
@@ -32,37 +72,24 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    const safeCategory = category.replace(/[\r\n]+/g, ' ');
     const inquiryId = `KCN-${Date.now().toString(36).toUpperCase()}`;
     const receivedAt = new Date().toISOString();
 
+    // 1. SMTP メール送信（個別エラー捕捉・sendKcnMail に一元化）
     let emailSent = false;
-    const smtpUser = process.env.SMTP_USER || process.env.GMAIL_USER;
-    const smtpPass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD;
-    const smtpHost = process.env.SMTP_HOST || (smtpUser?.endsWith('@gmail.com') ? 'smtp.gmail.com' : undefined);
-    const smtpPort = parseInt(process.env.SMTP_PORT || '465', 10);
-
-    if (smtpHost && smtpUser && smtpPass) {
-      const transporter = nodemailer.createTransport({
-        host: smtpHost,
-        port: smtpPort,
-        secure: smtpPort === 465,
-        auth: {
-          user: smtpUser,
-          pass: smtpPass,
-        },
-      });
-
-      await transporter.sendMail({
-        from: `"キッズコーチナビ お問い合わせ" <${smtpUser}>`,
-        to: CONTACT_RECIPIENT,
+    try {
+      emailSent = await sendKcnMail({
+        to: KCN_CONTACT_EMAIL,
+        fromName: 'キッズコーチナビ お問い合わせ',
         replyTo: email,
-        subject: `【キッズコーチナビ】お問い合わせ（${category}）[${inquiryId}]`,
+        subject: `【キッズコーチナビ】お問い合わせ（${safeCategory}）[${inquiryId}]`,
         text: [
           `キッズコーチナビのお問い合わせフォームより新規連絡がありました。`,
           ``,
           `受付番号: ${inquiryId}`,
           `受信日時: ${receivedAt}`,
-          `種別: ${category}`,
+          `種別: ${safeCategory}`,
           `お名前: ${name}`,
           `メールアドレス: ${email}`,
           ``,
@@ -70,35 +97,38 @@ export async function POST(req: NextRequest) {
           message,
         ].join('\n'),
       });
-      emailSent = true;
-    } else {
-      console.warn(
-        '[KCN Contact Inquiry] SMTP未設定のためメール送信をスキップしました:',
-        { inquiryId, to: CONTACT_RECIPIENT, category, name, email, receivedAt }
-      );
+    } catch (mailErr) {
+      console.error('[KCN Contact Inquiry] メール送信例外:', mailErr);
     }
 
-    // Google Chat Webhook が設定されていれば併せて通知
+    // 2. Google Chat Webhook 通知（個別エラー捕捉）
+    let gchatSent = false;
     const gchatWebhookUrl = process.env.GOOGLE_CHAT_WEBHOOK_URL;
     if (gchatWebhookUrl) {
-      await fetch(gchatWebhookUrl, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          text: [
-            `📩 *【キッズコーチナビ】新規お問い合わせ (${inquiryId})*`,
-            `• 種別: ${category}`,
-            `• お名前: ${name}`,
-            `• Email: ${email}`,
-            `• 内容:\n${message}`,
-          ].join('\n'),
-        }),
-      }).catch((err) => {
+      try {
+        const gchatRes = await fetch(gchatWebhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            text: [
+              `📩 *【キッズコーチナビ】新規お問い合わせ (${inquiryId})*`,
+              `• 種別: ${safeCategory}`,
+              `• お名前: ${name}`,
+              `• Email: ${email}`,
+              `• 内容:\n${message}`,
+            ].join('\n'),
+          }),
+        });
+        gchatSent = gchatRes.ok;
+        if (!gchatRes.ok) {
+          console.error('[KCN Contact Inquiry] Google Chat通知HTTPエラー:', gchatRes.status);
+        }
+      } catch (err) {
         console.error('[KCN Contact Inquiry] Google Chat通知エラー:', err);
-      });
+      }
     }
 
-    // Google スプレッドシート（GAS Webhook）が設定されていれば自動追記
+    // 3. Google スプレッドシート（GAS Webhook）追記（個別エラー捕捉）
     let sheetRecorded = false;
     const gasWebhookUrl = process.env.CONTACT_GAS_WEBHOOK_URL;
     if (gasWebhookUrl) {
@@ -119,7 +149,7 @@ export async function POST(req: NextRequest) {
           body: JSON.stringify({
             inquiryId,
             receivedAt: receivedAtJst,
-            category,
+            category: safeCategory,
             name,
             email,
             message,
@@ -131,11 +161,25 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    // すべての通知・記録チャネルが失敗／未設定の場合は 503 を返しサイレント消失を防止
+    if (!emailSent && !gchatSent && !sheetRecorded) {
+      console.error(
+        '[KCN Contact Inquiry] 全通知チャネルへの送信に失敗しました:',
+        { inquiryId, category: safeCategory, receivedAt }
+      );
+      return NextResponse.json(
+        {
+          error:
+            '現在お問い合わせ受付システムが一時的に利用できません。お手数ですが時間をおいて再度お試しください。',
+        },
+        { status: 503 }
+      );
+    }
+
     return NextResponse.json({
       ok: true,
       inquiryId,
       receivedAt,
-      recipient: CONTACT_RECIPIENT,
       emailSent,
       sheetRecorded,
     });

@@ -5,20 +5,64 @@ import { redirect } from 'next/navigation'
 import { createClient } from '@/lib/supabase/server'
 import { resolveAppOrigin, sanitizeRedirectPath } from '@/lib/kcn-auth-guards'
 
+/**
+ * Supabase Auth のパスワード更新エラーを日本語化する
+ */
+function localizePasswordUpdateError(message?: string): string {
+    const normalized = (message || '').toLowerCase()
+    if (normalized.includes('session missing') || normalized.includes('not authenticated')) {
+        return 'ログインセッションが確認できません。再設定メールのリンクから開き直してください。'
+    }
+    if (normalized.includes('same password') || normalized.includes('different from the old')) {
+        return '現在と同じパスワードは設定できません。別のパスワードを入力してください。'
+    }
+    if (normalized.includes('weak') || normalized.includes('short')) {
+        return 'パスワードが脆弱です。8文字以上で推測されにくいパスワードを設定してください。'
+    }
+    return 'パスワードの更新に失敗しました。時間をおいて再度お試しください。'
+}
+
+/**
+ * パスワード更新画面のログインセッション有無を確認する
+ */
+export async function checkUpdatePasswordSession(): Promise<{ authenticated: boolean }> {
+    try {
+        const supabase = await createClient()
+        const {
+            data: { user },
+            error,
+        } = await supabase.auth.getUser()
+        return { authenticated: Boolean(!error && user) }
+    } catch {
+        return { authenticated: false }
+    }
+}
+
 export async function updatePassword(formData: FormData) {
-    const password = formData.get('password') as string
-    const confirmPassword = formData.get('confirmPassword') as string
+    const password = (formData.get('password') as string | null) ?? ''
+    const confirmPassword = (formData.get('confirmPassword') as string | null) ?? ''
     const safeRedirect = sanitizeRedirectPath(formData.get('redirectTo') as string, '')
 
     if (password !== confirmPassword) {
         return { error: 'パスワードが一致しません。' }
     }
 
-    if (password.length < 6) {
-        return { error: 'パスワードは6文字以上である必要があります。' }
+    if (password.length < 8) {
+        return { error: 'パスワードは8文字以上である必要があります。' }
     }
 
     const supabase = await createClient()
+
+    // 未ログイン状態での更新試行を事前にガード
+    const {
+        data: { user: currentUser },
+        error: userError,
+    } = await supabase.auth.getUser()
+    if (userError || !currentUser) {
+        return {
+            error: 'ログインセッションが確認できません。再設定メールのリンクから開き直してください。',
+        }
+    }
 
     // 1. Supabase Auth のパスワードを更新
     const { error: authError } = await supabase.auth.updateUser({
@@ -26,11 +70,12 @@ export async function updatePassword(formData: FormData) {
     })
 
     if (authError) {
-        return { error: `パスワード更新エラー: ${authError.message}` }
+        console.warn('Update Password Error:', authError.message)
+        return { error: localizePasswordUpdateError(authError.message) }
     }
 
     // 2. プロフィールフラグとロールを取得
-    const { data: { user } } = await supabase.auth.getUser()
+    const user = currentUser
     let targetPath = safeRedirect || '/'
 
     if (user) {

@@ -63,13 +63,44 @@ export async function GET(
       .maybeSingle();
 
     if (error || !slot) {
-      return NextResponse.json({ slot: null });
+      return NextResponse.json(
+        { slot: null, error: '予約枠が見つかりません。' },
+        { status: 404 }
+      );
+    }
+
+    // 予約済み枠は 409 で拒否
+    if (slot.is_booked) {
+      return NextResponse.json(
+        {
+          slot: null,
+          reason: 'booked',
+          error: 'この時間枠はすでに予約されています。別の日時をお選びください。',
+        },
+        { status: 409 }
+      );
+    }
+
+    // 開始時刻が現在時刻以前の過去枠は 404 で拒否
+    const startMs = new Date(slot.start_time).getTime();
+    if (Number.isNaN(startMs) || startMs <= Date.now()) {
+      return NextResponse.json(
+        {
+          slot: null,
+          reason: 'expired',
+          error: 'この予約枠は開始時刻を過ぎたため受付を終了しています。',
+        },
+        { status: 404 }
+      );
     }
 
     const db = createSupabaseConnectDbAdapter(supabase);
     const coachRecord = await db.getCoachById(slot.coach_id);
     if (!canCoachPublishOrConfirmBooking(coachRecord)) {
-      return NextResponse.json({ slot: null });
+      return NextResponse.json(
+        { slot: null, error: '現在この予約枠は受付できません。' },
+        { status: 404 }
+      );
     }
 
     return NextResponse.json({ slot });

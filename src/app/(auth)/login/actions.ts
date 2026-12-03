@@ -9,12 +9,29 @@ import { z } from 'zod'
 
 const loginSchema = z.object({
     email: z.string().email(),
-    password: z.string().min(6),
+    password: z.string().min(8),
 })
 
 const magicLinkSchema = z.object({
     email: z.string().email(),
 })
+
+/**
+ * Supabase Auth の英語エラーメッセージを日本語へ正規化する
+ */
+function localizeLoginError(message?: string): string {
+    const normalized = (message || '').toLowerCase()
+    if (normalized.includes('invalid login credentials')) {
+        return 'メールアドレスまたはパスワードが正しくありません。'
+    }
+    if (normalized.includes('email not confirmed')) {
+        return 'メールアドレスの確認が完了していません。受信メール内のリンクをご確認ください。'
+    }
+    if (normalized.includes('too many requests') || normalized.includes('rate limit')) {
+        return 'ログイン試行回数が上限に達しました。しばらく時間をおいて再度お試しください。'
+    }
+    return 'ログインに失敗しました。入力内容をご確認のうえ再度お試しください。'
+}
 
 export async function login(prevState: { error?: string }, formData: FormData) {
     const remember = formData.get('remember') === 'true'
@@ -27,7 +44,7 @@ export async function login(prevState: { error?: string }, formData: FormData) {
     const validation = loginSchema.safeParse({ email, password })
 
     if (!validation.success) {
-        return { error: 'メールアドレスまたはパスワードの形式が正しくありません。' }
+        return { error: 'メールアドレスまたはパスワード（8文字以上）の形式が正しくありません。' }
     }
 
     const { data: { user }, error } = await supabase.auth.signInWithPassword({
@@ -36,7 +53,8 @@ export async function login(prevState: { error?: string }, formData: FormData) {
     })
 
     if (error) {
-        return { error: error.message }
+        console.warn('Login signInWithPassword error:', error.message)
+        return { error: localizeLoginError(error.message) }
     }
 
     if (!user) {
@@ -57,7 +75,8 @@ export async function login(prevState: { error?: string }, formData: FormData) {
     ])
 
     const isAdminEmail = user.email?.toLowerCase() === 'info@swim-partners.com'
-    const role = isAdminEmail ? 'admin' : kcnUser?.role || profile?.role || 'coach'
+    // ロール未取得時の安全なデフォルトは 'parent'（誤ってコーチ画面へ誘導しない）
+    const role = isAdminEmail ? 'admin' : kcnUser?.role || profile?.role || 'parent'
 
     revalidatePath('/admin/kcn', 'page')
     revalidatePath('/coach/dashboard', 'page')

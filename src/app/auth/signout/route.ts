@@ -1,19 +1,18 @@
 import { createClient } from '@/lib/supabase/server'
 import { redirect } from 'next/navigation'
-import { type NextRequest } from 'next/server'
 
 export const dynamic = 'force-dynamic'
 
-export async function POST(req: NextRequest) {
+export async function POST() {
     const supabase = await createClient()
 
-    // Check if we have a session
-    const { data: { session } } = await supabase.auth.getSession()
-
-    if (session) {
+    // セッション有無に関わらず無条件で signOut を実行し、期限切れ・破損クッキーも確実に破棄する
+    try {
         await supabase.auth.signOut()
+    } catch (err) {
+        console.error('Auth signout error:', err)
     }
 
-    // Redirect to login page
+    // ログイン画面へリダイレクト
     return redirect('/login')
 }

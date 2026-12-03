@@ -13,9 +13,12 @@ const nextConfig: NextConfig = {
       'tailwind-merge'
     ],
   },
-  // 本番環境での不要なログ削除とコード圧縮の最適化
+  // 本番環境での不要なデバッグログ削除（障害調査用の error / warn は保持）
   compiler: {
-    removeConsole: process.env.NODE_ENV === "production",
+    removeConsole:
+      process.env.NODE_ENV === "production"
+        ? { exclude: ["error", "warn"] }
+        : false,
   },
   // 画像最適化の強化
   images: {
