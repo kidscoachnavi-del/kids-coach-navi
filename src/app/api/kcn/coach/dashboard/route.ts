@@ -1,13 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isKcnAdminUser } from '@/lib/kcn-admin-auth';
 import { resolveAndFetchCoachDashboard } from '@/lib/kcn-coach-dashboard';
 import { canCoachPublishOrConfirmBooking } from '@/lib/kcn-stripe-connect';
+
+const MIN_SERVICE_PRICE = 5000;
+const MAX_SERVICE_PRICE = 100000;
 
 /**
  * 現在のログインユーザーから対象コーチIDを解決する
  * - コーチ本人でログイン時: 本人の kcn_coach_profiles.id
- * - 管理者(admin / info@swim-partners.com)でログイン時: 指定 coachId または最新の承認済みコーチ
+ * - 管理者でログイン時: 指定 coachId または最新の承認済みコーチ
  */
 async function resolveCoachId(requestedCoachId?: string | null) {
   const supabase = await createClient();
@@ -21,14 +25,17 @@ async function resolveCoachId(requestedCoachId?: string | null) {
   }
 
   const admin = createAdminClient();
-  const [{ data: kcnUser }, { data: ownCoach }] = await Promise.all([
+  const [{ data: kcnUser }, { data: profileRow }, { data: ownCoach }] = await Promise.all([
     admin.from('kcn_users').select('id, role, email').eq('id', user.id).maybeSingle(),
+    admin.from('profiles').select('role').eq('id', user.id).maybeSingle(),
     admin.from('kcn_coach_profiles').select('*').eq('id', user.id).maybeSingle(),
   ]);
 
-  const isAdmin =
-    user.email?.toLowerCase() === 'info@swim-partners.com' ||
-    kcnUser?.role === 'admin';
+  const isAdmin = isKcnAdminUser({
+    email: user.email,
+    kcnRole: kcnUser?.role,
+    profileRole: profileRow?.role,
+  });
 
   if (ownCoach && !requestedCoachId) {
     return { coachProfile: ownCoach, isAdmin, status: 200 as const };
@@ -92,9 +99,19 @@ export async function POST(req: NextRequest) {
     const coachId = resolved.coachProfile.id;
 
     if (action === 'create_service') {
+      if (resolved.coachProfile.review_status !== 'approved') {
+        return NextResponse.json(
+          {
+            error:
+              '運営による審査承認後にレッスン商品を出品できます。',
+          },
+          { status: 403 }
+        );
+      }
+
       const title = typeof body.title === 'string' ? body.title.trim() : '';
       const sportCategory =
-        typeof body.sportCategory === 'string' ? body.sportCategory.trim() : 'かけっこ・走り方';
+        typeof body.sportCategory === 'string' ? body.sportCategory.trim() : 'かけっこ・陸上';
       const targetAreas = Array.isArray(body.targetAreas)
         ? body.targetAreas.filter((a: unknown): a is string => typeof a === 'string' && a.trim().length > 0)
         : [];
@@ -106,9 +123,17 @@ export async function POST(req: NextRequest) {
       const requirements =
         typeof body.requirements === 'string' ? body.requirements.trim() : '';
 
-      if (!title || !description || Number.isNaN(price) || price < 5000) {
+      if (
+        !title ||
+        !description ||
+        !Number.isInteger(price) ||
+        price < MIN_SERVICE_PRICE ||
+        price > MAX_SERVICE_PRICE
+      ) {
         return NextResponse.json(
-          { error: 'レッスン名・内容・料金（5,000円以上）を正しく入力してください。' },
+          {
+            error: `レッスン名・内容・料金（${MIN_SERVICE_PRICE.toLocaleString()}円〜${MAX_SERVICE_PRICE.toLocaleString()}円の整数）を正しく入力してください。`,
+          },
           { status: 400 }
         );
       }
@@ -213,19 +238,51 @@ export async function POST(req: NextRequest) {
       if (Number.isNaN(startIso.getTime())) {
         return NextResponse.json({ error: '日時の形式が正しくありません。' }, { status: 400 });
       }
+      if (startIso.getTime() <= Date.now()) {
+        return NextResponse.json(
+          { error: '過去の日時は空き枠として登録できません。未来の日時を指定してください。' },
+          { status: 400 }
+        );
+      }
+
       const { data: targetService } = await admin
         .from('kcn_services')
-        .select('duration_minutes')
+        .select('id, duration_minutes')
         .eq('id', serviceId)
         .eq('coach_id', coachId)
         .maybeSingle();
+
+      if (!targetService) {
+        return NextResponse.json(
+          { error: '指定されたレッスン商品が見つからないか、操作権限がありません。' },
+          { status: 403 }
+        );
+      }
+
       const slotDurationMinutes =
-        targetService?.duration_minutes && targetService.duration_minutes > 0
+        targetService.duration_minutes && targetService.duration_minutes > 0
           ? targetService.duration_minutes
           : 60;
       const endIso = new Date(
         startIso.getTime() + slotDurationMinutes * 60 * 1000
       );
+
+      // 同一コーチの時間帯重複チェック
+      const { data: overlappingSlot } = await admin
+        .from('kcn_service_slots')
+        .select('id')
+        .eq('coach_id', coachId)
+        .lt('start_time', endIso.toISOString())
+        .gt('end_time', startIso.toISOString())
+        .limit(1)
+        .maybeSingle();
+
+      if (overlappingSlot) {
+        return NextResponse.json(
+          { error: '同じ時間帯に既に登録済みの枠があります。別の日時を指定してください。' },
+          { status: 409 }
+        );
+      }
 
       const { data: createdSlot, error: slotErr } = await admin
         .from('kcn_service_slots')
@@ -278,7 +335,7 @@ export async function PATCH(req: NextRequest) {
 
     const title = typeof body.title === 'string' ? body.title.trim() : '';
     const sportCategory =
-      typeof body.sportCategory === 'string' ? body.sportCategory.trim() : 'かけっこ・走り方';
+      typeof body.sportCategory === 'string' ? body.sportCategory.trim() : 'かけっこ・陸上';
     const targetAreas = Array.isArray(body.targetAreas)
       ? body.targetAreas.filter((a: unknown): a is string => typeof a === 'string' && a.trim().length > 0)
       : [];
@@ -288,9 +345,17 @@ export async function PATCH(req: NextRequest) {
     const requirements =
       typeof body.requirements === 'string' ? body.requirements.trim() : '';
 
-    if (!title || !description || Number.isNaN(price) || price < 5000) {
+    if (
+      !title ||
+      !description ||
+      !Number.isInteger(price) ||
+      price < MIN_SERVICE_PRICE ||
+      price > MAX_SERVICE_PRICE
+    ) {
       return NextResponse.json(
-        { error: 'レッスン名・内容・料金（5,000円以上）を正しく入力してください。' },
+        {
+          error: `レッスン名・内容・料金（${MIN_SERVICE_PRICE.toLocaleString()}円〜${MAX_SERVICE_PRICE.toLocaleString()}円の整数）を正しく入力してください。`,
+        },
         { status: 400 }
       );
     }
@@ -378,16 +443,17 @@ export async function DELETE(req: NextRequest) {
       return NextResponse.json({ ok: true });
     }
 
-    const { error } = await admin
+    const { data: deletedSlots, error } = await admin
       .from('kcn_service_slots')
       .delete()
       .eq('id', slotId!)
       .eq('coach_id', coachId)
-      .eq('is_booked', false);
+      .eq('is_booked', false)
+      .select('id');
 
-    if (error) {
+    if (error || !deletedSlots || deletedSlots.length === 0) {
       return NextResponse.json(
-        { error: '空き枠の削除に失敗しました（予約済みの枠は削除できません）。' },
+        { error: '空き枠の削除に失敗しました（予約済みの枠、または存在しない枠は削除できません）。' },
         { status: 400 }
       );
     }

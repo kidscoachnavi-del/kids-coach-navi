@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { stripe, hasStripeSecretKey } from '@/lib/stripe';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isKcnAdminUser } from '@/lib/kcn-admin-auth';
 import {
   createOrResumeCoachConnectOnboarding,
   createSupabaseConnectDbAdapter,
@@ -46,15 +47,20 @@ export async function POST(req: NextRequest) {
     }
 
     const admin = createAdminClient();
-    const { data: kcnUser } = await admin
-      .from('kcn_users')
-      .select('id, role, email')
-      .eq('id', user.id)
-      .maybeSingle();
+    const [{ data: kcnUser }, { data: profile }] = await Promise.all([
+      admin
+        .from('kcn_users')
+        .select('id, role, email')
+        .eq('id', user.id)
+        .maybeSingle(),
+      admin.from('profiles').select('role').eq('id', user.id).maybeSingle(),
+    ]);
 
-    const isAdmin =
-      user.email?.toLowerCase() === 'info@swim-partners.com' ||
-      kcnUser?.role === 'admin';
+    const isAdmin = isKcnAdminUser({
+      email: user.email,
+      kcnRole: kcnUser?.role,
+      profileRole: profile?.role,
+    });
 
     const requestedCoachId =
       typeof body.coachId === 'string' && body.coachId.trim()

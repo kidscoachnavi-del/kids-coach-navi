@@ -65,11 +65,13 @@ export type ChatLockReason = 'active' | 'deleted' | 'suspended' | 'locked_24h';
 export interface IntegratedRoomBookingInput {
   status: string;
   slotEndTime?: string | null;
+  createdAt?: string | null;
 }
 
 export interface EvaluateIntegratedRoomChatStateParams {
   bookings: IntegratedRoomBookingInput[];
   deletedByRole?: 'parent' | 'coach' | null;
+  deletedAt?: string | null;
   isSuspended?: boolean;
   suspendedReason?: string | null;
   hasOpenSafetyReport?: boolean;
@@ -100,18 +102,27 @@ const UPCOMING_OR_ACTIVE_STATUSES = new Set<string>([
 export function evaluateIntegratedRoomChatState({
   bookings,
   deletedByRole = null,
+  deletedAt = null,
   isSuspended = false,
   hasOpenSafetyReport = false,
   now = new Date(),
 }: EvaluateIntegratedRoomChatStateParams): IntegratedRoomChatState {
   const nowMs = now.getTime();
+  const deletedAtMs = deletedAt ? Date.parse(deletedAt) : Number.NaN;
   let hasUpcomingBooking = false;
   let hasWithin24hBooking = false;
+  let hasBookingCreatedAfterDeletion = false;
   let maxWritableUntilMs: number | null = null;
 
   for (const booking of bookings) {
     if (UPCOMING_OR_ACTIVE_STATUSES.has(booking.status)) {
       hasUpcomingBooking = true;
+      if (Number.isFinite(deletedAtMs) && booking.createdAt) {
+        const createdMs = Date.parse(booking.createdAt);
+        if (Number.isFinite(createdMs) && createdMs > deletedAtMs) {
+          hasBookingCreatedAfterDeletion = true;
+        }
+      }
     }
 
     if (booking.status === 'cancelled') {
@@ -132,11 +143,15 @@ export function evaluateIntegratedRoomChatState({
     }
   }
 
+  // 削除後に新しい進行中予約が作成された場合は自動的にチャット利用を再開する（Webhook側の復帰処理と二重防御）
+  const effectiveDeletedByRole =
+    deletedByRole && hasBookingCreatedAfterDeletion ? null : deletedByRole;
+
   const latestWritableUntil =
     maxWritableUntilMs !== null ? new Date(maxWritableUntilMs).toISOString() : null;
 
   const canDelete =
-    !isSuspended && !hasOpenSafetyReport && !hasUpcomingBooking && !deletedByRole;
+    !isSuspended && !hasOpenSafetyReport && !hasUpcomingBooking && !effectiveDeletedByRole;
 
   let deleteBlockReason: string | null = null;
   if (isSuspended || hasOpenSafetyReport) {
@@ -161,12 +176,12 @@ export function evaluateIntegratedRoomChatState({
     };
   }
 
-  if (deletedByRole === 'coach' || deletedByRole === 'parent') {
+  if (effectiveDeletedByRole === 'coach' || effectiveDeletedByRole === 'parent') {
     return {
       isWritable: false,
       reason: 'deleted',
       lockMessage:
-        deletedByRole === 'coach'
+        effectiveDeletedByRole === 'coach'
           ? 'コーチがチャットを削除したため、新規メッセージは送信できません。'
           : '生徒・保護者がチャットを削除したため、新規メッセージは送信できません。',
       canDelete,

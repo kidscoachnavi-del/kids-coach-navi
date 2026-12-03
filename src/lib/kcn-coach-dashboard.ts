@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isKcnAdminUser } from '@/lib/kcn-admin-auth';
 import { stripe, hasStripeSecretKey } from '@/lib/stripe';
 import {
   createSupabaseConnectDbAdapter,
@@ -90,14 +91,17 @@ export async function resolveAndFetchCoachDashboard(
     }
 
     const admin = createAdminClient();
-    const [{ data: kcnUser }, ownCoach] = await Promise.all([
+    const [{ data: kcnUser }, { data: profileRow }, ownCoach] = await Promise.all([
       admin.from('kcn_users').select('id, role, email').eq('id', user.id).maybeSingle(),
+      admin.from('profiles').select('role').eq('id', user.id).maybeSingle(),
       fetchCoachProfileRow(admin, user.id),
     ]);
 
-    const isAdmin =
-      user.email?.toLowerCase() === 'info@swim-partners.com' ||
-      kcnUser?.role === 'admin';
+    const isAdmin = isKcnAdminUser({
+      email: user.email,
+      kcnRole: kcnUser?.role,
+      profileRole: profileRow?.role,
+    });
 
     let targetCoach = ownCoach;
 
@@ -128,6 +132,7 @@ export async function resolveAndFetchCoachDashboard(
           connect_status: 'not_started',
           review_status:
             latestApp.status === 'draft' ? 'pending_review' : latestApp.status,
+          rejection_reason: latestApp.rejection_reason ?? null,
           application_number: latestApp.application_number,
           coaching_experience_years: latestApp.coaching_experience_years,
           qualifications: latestApp.qualifications,

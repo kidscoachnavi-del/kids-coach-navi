@@ -1,9 +1,9 @@
 'use client';
 
-import React, { useState, useMemo, useRef, useEffect } from 'react';
+import React, { useState, useMemo, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
-import type { ChatInitialData } from '@/lib/kcn-chat';
+import type { ChatInitialData, KcnChatRoomRecord } from '@/lib/kcn-chat';
 import {
   Booking,
   ChatMessage,
@@ -32,33 +32,76 @@ import {
   ChevronRight,
   Layers,
   Flag,
+  RefreshCw,
 } from 'lucide-react';
 
-/** メッセージ時刻をリスト／吹き出し向けの短い表記に整形する */
+/** メッセージ時刻をJST（Asia/Tokyo）の短い表記（例: 12/3 15:30）に整形する */
 function formatShortTime(raw: string): string {
-  const isoMatch = raw.match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
-  if (isoMatch) {
-    return `${Number(isoMatch[1])}/${Number(isoMatch[2])} ${isoMatch[3]}`;
+  if (!raw) return '';
+  const date = new Date(raw);
+  if (Number.isNaN(date.getTime())) {
+    return raw;
+  }
+  const parts = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(date);
+  const month = parts.find((p) => p.type === 'month')?.value;
+  const day = parts.find((p) => p.type === 'day')?.value;
+  const hour = parts.find((p) => p.type === 'hour')?.value;
+  const minute = parts.find((p) => p.type === 'minute')?.value;
+  if (month && day && hour && minute) {
+    return `${Number(month)}/${Number(day)} ${hour}:${minute}`;
   }
   return raw;
 }
 
-/** ISO日時文字列から日時ラベル（例: 11/17 15:00〜16:00）を組み立てる */
+/** ISO日時文字列からJST（Asia/Tokyo）の日時ラベル（例: 12/3 15:00〜16:00）を組み立てる */
 function formatSlotLabel(startRaw?: string, endRaw?: string): string {
   if (!startRaw || !endRaw) return '日程調整中';
-  const s = startRaw.match(/^\d{4}-(\d{2})-(\d{2})T(\d{2}:\d{2})/);
-  const e = endRaw.match(/T(\d{2}:\d{2})/);
-  if (!s || !e) return '日程調整中';
-  return `${Number(s[1])}/${Number(s[2])} ${s[3]}〜${e[1]}`;
+  const startDate = new Date(startRaw);
+  const endDate = new Date(endRaw);
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return '日程調整中';
+  }
+  const startParts = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(startDate);
+  const endParts = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).formatToParts(endDate);
+
+  const month = startParts.find((p) => p.type === 'month')?.value;
+  const day = startParts.find((p) => p.type === 'day')?.value;
+  const startHour = startParts.find((p) => p.type === 'hour')?.value;
+  const startMin = startParts.find((p) => p.type === 'minute')?.value;
+  const endHour = endParts.find((p) => p.type === 'hour')?.value;
+  const endMin = endParts.find((p) => p.type === 'minute')?.value;
+
+  if (!month || !day || !startHour || !startMin || !endHour || !endMin) {
+    return '日程調整中';
+  }
+  return `${Number(month)}/${Number(day)} ${startHour}:${startMin}〜${endHour}:${endMin}`;
 }
 
-/** 予約の日程ステータスと決済ステータスを一元的に判定して返す */
-function getBookingMeta(booking: Booking, paidInSession: boolean) {
+/** 予約の日程ステータスと決済ステータスをDB実ステータス基準で一元判定して返す */
+function getBookingMeta(booking: Booking, isConfirmingPayment: boolean) {
   const isCancelled = booking.status === 'cancelled';
   const isPaid =
     !isCancelled &&
-    (paidInSession ||
-      Boolean(booking.stripe_payment_intent_id) ||
+    (Boolean(booking.stripe_payment_intent_id) ||
       booking.status === 'confirmed' ||
       booking.status === 'completion_reported' ||
       booking.status === 'completed');
@@ -71,15 +114,19 @@ function getBookingMeta(booking: Booking, paidInSession: boolean) {
         ? { label: '確認保留中', className: 'bg-[#E3644F]/15 text-[#E3644F]' }
         : isPaid
           ? { label: '日程確定', className: 'bg-[#D2E7DF]/75 text-[#3E8E84]' }
-          : { label: '日程調整中', className: 'bg-[#F3EFE8] text-[#5E5B54]' };
+          : isConfirmingPayment
+            ? { label: '決済確認中', className: 'bg-sky-50 text-sky-700' }
+            : { label: '日程調整中', className: 'bg-[#F3EFE8] text-[#5E5B54]' };
 
   const paymentStatus = isCancelled
     ? { label: '返金・取消済', className: 'bg-rose-100 text-rose-700' }
     : isPaid
       ? { label: '支払い完了', className: 'bg-[#3E8E84] text-white' }
-      : { label: '未決済', className: 'bg-[#FCE7A2] text-[#8A5A00]' };
+      : isConfirmingPayment
+        ? { label: '決済確認中', className: 'bg-sky-100 text-sky-800' }
+        : { label: '未決済', className: 'bg-[#FCE7A2] text-[#8A5A00]' };
 
-  return { isPaid, scheduleStatus, paymentStatus };
+  return { isPaid, isConfirmingPayment: !isPaid && !isCancelled && isConfirmingPayment, scheduleStatus, paymentStatus };
 }
 
 /** ルーム内の予約並び順（確認保留 → 確定予定 → 調整中・未決済 → 受講完了） */
@@ -111,9 +158,11 @@ export default function ChatClient({
   initialError = null,
   loginRedirectTo = '/chat',
 }: ChatClientProps) {
-  const bookings = useMemo(
-    () => initialData?.bookings ?? [],
-    [initialData?.bookings]
+  const [bookings, setBookings] = useState<Booking[]>(
+    initialData?.bookings ?? []
+  );
+  const [roomsMeta, setRoomsMeta] = useState<KcnChatRoomRecord[]>(
+    initialData?.roomsMeta ?? []
   );
   const currentUser = initialData?.currentUser ?? null;
 
@@ -159,17 +208,23 @@ export default function ChatClient({
   const [roomFilter, setRoomFilter] = useState<'all' | 'unread' | 'deleted'>('all');
   const [sportFilter, setSportFilter] = useState<string>('all');
 
-  // 全メッセージ・削除状態（roomKey単位）・セッション内決済完了状態
+  // 全メッセージ・削除状態（roomKey単位）・決済直後確認状態
   const [messages, setMessages] = useState<ChatMessage[]>(
     initialData?.messages ?? []
   );
   const [deletedMap, setDeletedMap] = useState<
-    Record<string, 'parent' | 'coach' | null>
+    Record<string, { role: 'parent' | 'coach'; deletedAt: string | null } | null>
   >(() => {
-    const initial: Record<string, 'parent' | 'coach' | null> = {};
+    const initial: Record<
+      string,
+      { role: 'parent' | 'coach'; deletedAt: string | null } | null
+    > = {};
     for (const room of initialData?.roomsMeta ?? []) {
       if (room.deletedByRole) {
-        initial[room.roomKey] = room.deletedByRole;
+        initial[room.roomKey] = {
+          role: room.deletedByRole,
+          deletedAt: room.deletedAt || null,
+        };
       }
     }
     return initial;
@@ -203,16 +258,17 @@ export default function ChatClient({
     }
     return initial;
   });
-  const [paidBookingIds, setPaidBookingIds] = useState<Record<string, boolean>>({});
+  const [paidReturnBookingId, setPaidReturnBookingId] = useState<string | null>(null);
   const [showPaidBanner, setShowPaidBanner] = useState(false);
+  const [isRefreshing, setIsRefreshing] = useState(false);
 
   const roomIdByKey = useMemo(() => {
     const map = new Map<string, string>();
-    for (const room of initialData?.roomsMeta ?? []) {
+    for (const room of roomsMeta) {
       map.set(room.roomKey, room.id);
     }
     return map;
-  }, [initialData?.roomsMeta]);
+  }, [roomsMeta]);
 
   const firstRoomKey = useMemo(() => {
     const first = bookings[0];
@@ -245,10 +301,88 @@ export default function ChatClient({
 
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
+  const isSendingRef = useRef(false);
+  const initializedUrlRef = useRef(false);
 
-  // URLパラメータ（?room=...&paid=1&role=coach）および sessionStorage からの初期反映
   useEffect(() => {
-    if (initialAuthRequired || !initialData) return;
+    isSendingRef.current = isSending;
+  }, [isSending]);
+
+  /** サーバーから最新の予約・ルーム・メッセージ一覧を取得する */
+  const refreshChatData = useCallback(async (showSpinner = false) => {
+    if (initialAuthRequired || !currentUser || isSendingRef.current) return;
+    if (showSpinner) setIsRefreshing(true);
+    try {
+      const res = await fetch('/api/kcn/chat/messages', { cache: 'no-store' });
+      if (!res.ok) return;
+      const data = (await res.json()) as ChatInitialData;
+      if (!data || !Array.isArray(data.bookings)) return;
+
+      setBookings(data.bookings);
+      if (Array.isArray(data.roomsMeta)) {
+        setRoomsMeta(data.roomsMeta);
+        const nextDeleted: Record<
+          string,
+          { role: 'parent' | 'coach'; deletedAt: string | null } | null
+        > = {};
+        const nextSuspended: Record<
+          string,
+          {
+            isSuspended: boolean;
+            suspendedReason: string | null;
+            hasOpenSafetyReport: boolean;
+          }
+        > = {};
+        for (const r of data.roomsMeta) {
+          if (r.deletedByRole) {
+            nextDeleted[r.roomKey] = {
+              role: r.deletedByRole,
+              deletedAt: r.deletedAt || null,
+            };
+          }
+          if (r.isSuspended || r.hasOpenSafetyReport) {
+            nextSuspended[r.roomKey] = {
+              isSuspended: Boolean(r.isSuspended),
+              suspendedReason: r.suspendedReason || null,
+              hasOpenSafetyReport: Boolean(r.hasOpenSafetyReport),
+            };
+          }
+        }
+        setDeletedMap(nextDeleted);
+        setSuspendedMap(nextSuspended);
+      }
+      if (Array.isArray(data.messages)) {
+        setMessages(data.messages);
+      }
+    } catch {
+      // 次回ポーリングまたは手動更新で再試行
+    } finally {
+      if (showSpinner) setIsRefreshing(false);
+    }
+  }, [initialAuthRequired, currentUser]);
+
+  /** 既読状態をサーバーへ永続化する（当事者のみ） */
+  const persistRoomReadStatus = useCallback(
+    async (roomId: string | null, parentId: string, coachId: string) => {
+      if (!roomId || !currentUser) return;
+      if (currentUser.id !== parentId && currentUser.id !== coachId) return;
+      try {
+        await fetch('/api/kcn/chat/messages', {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ roomId }),
+        });
+      } catch {
+        // ネットワークエラー時は次回選択時に再試行
+      }
+    },
+    [currentUser]
+  );
+
+  // URLパラメータ（?room=...&paid=1&role=coach）からの初期反映（初回のみ）
+  useEffect(() => {
+    if (initialAuthRequired || !initialData || initializedUrlRef.current) return;
+    initializedUrlRef.current = true;
 
     try {
       const search = new URLSearchParams(window.location.search);
@@ -272,26 +406,49 @@ export default function ChatClient({
         }
       }
 
-      const sessionPaidMap: Record<string, boolean> = {};
-      bookings.forEach((b) => {
-        if (sessionStorage.getItem(`kcn_paid_${b.id}`) === '1') {
-          sessionPaidMap[b.id] = true;
+      if (paidParam) {
+        setShowPaidBanner(true);
+        if (roomParam) {
+          setPaidReturnBookingId(roomParam);
+        } else if (bookings[0]?.id) {
+          setPaidReturnBookingId(bookings[0].id);
         }
-      });
-      if (paidParam && roomParam) {
-        sessionPaidMap[roomParam] = true;
-        setShowPaidBanner(true);
-      } else if (paidParam && bookings[0]?.id) {
-        sessionPaidMap[bookings[0].id] = true;
-        setShowPaidBanner(true);
-      }
-      if (Object.keys(sessionPaidMap).length > 0) {
-        setPaidBookingIds((prev) => ({ ...prev, ...sessionPaidMap }));
       }
     } catch {
-      // ストレージ無効環境は無視
+      // ストレージ・URL処理不可環境は無視
     }
   }, [initialAuthRequired, initialData, bookings, hasCoachRole, hasParentRole]);
+
+  // タブ表示中の定期ポーリング（通常10秒間隔／決済確認待ち中は3秒間隔）
+  const isWaitingPaymentWebhook = useMemo(() => {
+    if (!showPaidBanner || !paidReturnBookingId) return false;
+    const target = bookings.find((b) => b.id === paidReturnBookingId);
+    if (!target) return true;
+    return target.status === 'pending' && !target.stripe_payment_intent_id;
+  }, [showPaidBanner, paidReturnBookingId, bookings]);
+
+  useEffect(() => {
+    if (initialAuthRequired || initialError || !currentUser) return;
+
+    const intervalMs = isWaitingPaymentWebhook ? 3000 : 10000;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        refreshChatData(false);
+      }
+    }, intervalMs);
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        refreshChatData(false);
+      }
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [initialAuthRequired, initialError, currentUser, isWaitingPaymentWebhook, refreshChatData]);
 
   const quickTemplates = [
     'こちらの日程と場所でお願いしたいです。',
@@ -321,7 +478,9 @@ export default function ChatClient({
       const unreadCount = roomMessages.filter(
         (m) => !m.is_read && m.sender_role !== activeRole
       ).length;
-      const deletedBy = deletedMap[roomKey] || null;
+      const deletedInfo = deletedMap[roomKey] || null;
+      const deletedBy = deletedInfo?.role || null;
+      const deletedAt = deletedInfo?.deletedAt || null;
       const safetyState = suspendedMap[roomKey] || {
         isSuspended: false,
         suspendedReason: null,
@@ -331,8 +490,10 @@ export default function ChatClient({
         bookings: sortedBookings.map((b) => ({
           status: b.status,
           slotEndTime: b.slot?.end_time ?? null,
+          createdAt: b.created_at ?? null,
         })),
         deletedByRole: deletedBy,
+        deletedAt,
         isSuspended: safetyState.isSuspended,
         suspendedReason: safetyState.suspendedReason,
         hasOpenSafetyReport: safetyState.hasOpenSafetyReport,
@@ -340,7 +501,10 @@ export default function ChatClient({
       const primaryBooking = sortedBookings[0];
       const bookingMetas = sortedBookings.map((b) => ({
         booking: b,
-        meta: getBookingMeta(b, Boolean(paidBookingIds[b.id])),
+        meta: getBookingMeta(
+          b,
+          Boolean(showPaidBanner && paidReturnBookingId === b.id)
+        ),
       }));
       const unpaidCount = bookingMetas.filter((item) => !item.meta.isPaid).length;
       const hasUpcoming = chatState.hasUpcomingBooking;
@@ -348,6 +512,8 @@ export default function ChatClient({
       return {
         roomKey,
         dbRoomId: roomIdByKey.get(roomKey) || null,
+        parentId: primaryBooking.parent_id,
+        coachId: primaryBooking.coach_id,
         bookings: sortedBookings,
         bookingIds,
         bookingMetas,
@@ -355,14 +521,14 @@ export default function ChatClient({
         roomMessages,
         lastMessage,
         unreadCount,
-        deletedBy,
+        deletedBy: chatState.reason === 'deleted' ? deletedBy : null,
         safetyState,
         chatState,
         unpaidCount,
         hasUpcoming,
       };
     });
-  }, [bookings, messages, deletedMap, suspendedMap, activeRole, paidBookingIds, roomIdByKey]);
+  }, [bookings, messages, deletedMap, suspendedMap, activeRole, showPaidBanner, paidReturnBookingId, roomIdByKey]);
 
   // トークルームに存在する種目一覧を抽出（重複除去）
   const availableSports = useMemo(() => {
@@ -421,6 +587,12 @@ export default function ChatClient({
   const selectedMeta = selectedBookingItem?.meta;
   const selectedMessages = selectedRoom?.roomMessages || [];
   const selectedDeletedBy = selectedRoom?.deletedBy || null;
+  const isPartyMember = Boolean(
+    currentUser &&
+      selectedRoom &&
+      (currentUser.id === selectedRoom.parentId ||
+        currentUser.id === selectedRoom.coachId)
+  );
   const chatState = selectedRoom?.chatState || {
     isWritable: false,
     reason: 'locked_24h' as const,
@@ -439,8 +611,14 @@ export default function ChatClient({
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [selectedRoomKey, selectedMessages.length]);
 
-  /** トークルームを選択し、相手からの未読メッセージを既読に更新する */
-  const handleSelectRoom = (roomKey: string, bookingIds: Set<string>) => {
+  /** トークルームを選択し、相手からの未読メッセージを既読に更新（DB永続化含む）する */
+  const handleSelectRoom = (
+    roomKey: string,
+    bookingIds: Set<string>,
+    dbRoomId: string | null,
+    parentId: string,
+    coachId: string
+  ) => {
     setSelectedRoomKey(roomKey);
     setMobileShowRoom(true);
     setShowDeleteConfirm(false);
@@ -450,13 +628,19 @@ export default function ChatClient({
     setReportSuccess(null);
     setWarningAlert(null);
 
-    setMessages((prev) =>
-      prev.map((m) =>
-        bookingIds.has(m.booking_id) && m.sender_role !== activeRole && !m.is_read
-          ? { ...m, is_read: true }
-          : m
-      )
+    const hasUnread = messages.some(
+      (m) => bookingIds.has(m.booking_id) && m.sender_role !== activeRole && !m.is_read
     );
+    if (hasUnread) {
+      setMessages((prev) =>
+        prev.map((m) =>
+          bookingIds.has(m.booking_id) && m.sender_role !== activeRole && !m.is_read
+            ? { ...m, is_read: true }
+            : m
+        )
+      );
+      persistRoomReadStatus(dbRoomId, parentId, coachId);
+    }
   };
 
   /** 定型文を入力欄にセットする */
@@ -468,13 +652,25 @@ export default function ChatClient({
 
   /** メッセージを送信する（中抜き防止フィルター適用＋実DB保存） */
   const handleSendMessage = async () => {
-    if (!selectedBooking || !selectedRoom || !chatState.isWritable || !currentUser || isSending) {
+    if (
+      !selectedBooking ||
+      !selectedRoom ||
+      !chatState.isWritable ||
+      !currentUser ||
+      !isPartyMember ||
+      isSending
+    ) {
       return;
     }
     const rawText = inputText;
-    if (!rawText.trim()) return;
+    const trimmed = rawText.trim();
+    if (!trimmed) return;
+    if (trimmed.length > 2000) {
+      setWarningAlert('メッセージは2000文字以内で入力してください。');
+      return;
+    }
 
-    const check = validateChatMessage(rawText);
+    const check = validateChatMessage(trimmed);
     const senderName =
       activeRole === 'parent'
         ? `${currentUser.name}（保護者）`
@@ -487,13 +683,9 @@ export default function ChatClient({
       sender_id: currentUser.id,
       sender_name: senderName,
       sender_role: activeRole,
-      message: check.hasViolation ? check.maskedMessage : rawText.trim(),
-      is_read: true,
-      created_at: new Date().toLocaleTimeString([], {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: false,
-      }),
+      message: check.hasViolation ? check.maskedMessage : trimmed,
+      is_read: false,
+      created_at: new Date().toISOString(),
     };
 
     setWarningAlert(
@@ -503,78 +695,111 @@ export default function ChatClient({
     );
     setMessages((prev) => [...prev, newMsg]);
     setInputText('');
+    setIsSending(true);
 
-    if (selectedRoom.dbRoomId) {
-      setIsSending(true);
-      try {
-        const res = await fetch('/api/kcn/chat/messages', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            roomId: selectedRoom.dbRoomId,
-            bookingId: selectedBooking.id,
-            message: rawText.trim(),
-          }),
-        });
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
-          setInputText(rawText);
-          setWarningAlert(
-            data?.error || 'このチャットは現在メッセージを送信できません。'
-          );
-          return;
-        }
-        if (data?.message?.id) {
-          setMessages((prev) =>
-            prev.map((m) =>
-              m.id === optimisticId
-                ? {
-                    ...m,
-                    id: data.message.id,
-                    message: data.message.message,
-                    created_at: data.message.created_at,
-                  }
-                : m
-            )
-          );
-        }
-      } catch {
+    try {
+      const res = await fetch('/api/kcn/chat/messages', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          roomId: selectedRoom.dbRoomId || '',
+          bookingId: selectedBooking.id,
+          message: trimmed,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
         setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
         setInputText(rawText);
-        setWarningAlert('通信エラーが発生したため送信できませんでした。');
-      } finally {
-        setIsSending(false);
+        setWarningAlert(
+          data?.error || 'このチャットは現在メッセージを送信できません。'
+        );
+        return;
       }
+
+      // Webhook遅延等でルームが新規作成された場合は roomsMeta へ即時反映する
+      if (typeof data?.roomId === 'string' && data.roomId && !selectedRoom.dbRoomId) {
+        setRoomsMeta((prev) => [
+          ...prev,
+          {
+            id: data.roomId,
+            roomKey: selectedRoom.roomKey,
+            parentId: selectedRoom.parentId,
+            coachId: selectedRoom.coachId,
+            deletedByRole: null,
+            deletedAt: null,
+            isSuspended: false,
+            suspendedReason: null,
+            hasOpenSafetyReport: false,
+          },
+        ]);
+      }
+
+      if (data?.message?.id) {
+        setMessages((prev) =>
+          prev.map((m) =>
+            m.id === optimisticId
+              ? {
+                  ...m,
+                  id: data.message.id,
+                  message: data.message.message,
+                  is_read: Boolean(data.message.is_read),
+                  created_at: data.message.created_at,
+                }
+              : m
+          )
+        );
+      }
+    } catch {
+      setMessages((prev) => prev.filter((m) => m.id !== optimisticId));
+      setInputText(rawText);
+      setWarningAlert('通信エラーが発生したため送信できませんでした。');
+    } finally {
+      setIsSending(false);
     }
   };
 
   /** 選択中のトークルームを削除する（進行中予約・通報停止中はAPI側でも拒否） */
   const handleDeleteChat = async () => {
-    if (!selectedRoom || !selectedRoom.chatState.canDelete || isDeletingRoom) return;
-    if (selectedRoom.dbRoomId) {
-      setIsDeletingRoom(true);
-      try {
-        const res = await fetch(
-          `/api/kcn/chat/rooms/${encodeURIComponent(selectedRoom.dbRoomId)}/delete`,
-          { method: 'POST' }
-        );
-        const data = await res.json().catch(() => ({}));
-        if (!res.ok) {
-          setWarningAlert(data?.error || 'チャットの削除に失敗しました。');
-          setShowDeleteConfirm(false);
-          return;
-        }
-      } catch {
-        setWarningAlert('通信エラーが発生したため削除できませんでした。');
-        return;
-      } finally {
-        setIsDeletingRoom(false);
-      }
+    if (
+      !selectedRoom ||
+      !selectedRoom.chatState.canDelete ||
+      !isPartyMember ||
+      isDeletingRoom
+    ) {
+      return;
     }
-    setDeletedMap((prev) => ({ ...prev, [selectedRoom.roomKey]: activeRole }));
-    setShowDeleteConfirm(false);
-    setShowQuickTemplates(false);
+    if (!selectedRoom.dbRoomId) {
+      setWarningAlert('チャットルーム情報がまだ同期されていません。更新後に再度お試しください。');
+      setShowDeleteConfirm(false);
+      return;
+    }
+    setIsDeletingRoom(true);
+    try {
+      const res = await fetch(
+        `/api/kcn/chat/rooms/${encodeURIComponent(selectedRoom.dbRoomId)}/delete`,
+        { method: 'POST' }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setWarningAlert(data?.error || 'チャットの削除に失敗しました。');
+        setShowDeleteConfirm(false);
+        return;
+      }
+      setDeletedMap((prev) => ({
+        ...prev,
+        [selectedRoom.roomKey]: {
+          role: activeRole,
+          deletedAt: data?.deletedAt || new Date().toISOString(),
+        },
+      }));
+      setShowDeleteConfirm(false);
+      setShowQuickTemplates(false);
+    } catch {
+      setWarningAlert('通信エラーが発生したため削除できませんでした。');
+    } finally {
+      setIsDeletingRoom(false);
+    }
   };
 
   /** 当事者限定：問題のあるやり取りを運営へ通報し、このチャットルームのみ一時停止する */
@@ -652,6 +877,18 @@ export default function ChatClient({
                   未読 {totalUnreadCount}
                 </span>
               )}
+              {!initialAuthRequired && !initialError && currentUser && (
+                <button
+                  type="button"
+                  onClick={() => refreshChatData(true)}
+                  disabled={isRefreshing}
+                  title="最新のメッセージ・予約状況を読み込む"
+                  className="h-7 px-2.5 rounded-full bg-white border border-[#EADBCC] hover:border-[#3E8E84] text-[11px] font-bold text-[#5E5B54] hover:text-[#3E8E84] inline-flex items-center gap-1 cursor-pointer disabled:opacity-50 whitespace-nowrap"
+                >
+                  <RefreshCw className={`w-3 h-3 ${isRefreshing ? 'animate-spin' : ''}`} />
+                  <span>更新</span>
+                </button>
+              )}
             </div>
 
             {!initialAuthRequired && !initialError && currentUser && (
@@ -725,29 +962,52 @@ export default function ChatClient({
             </div>
           ) : (
             <>
-              {/* 決済直後の完了通知バナー */}
+              {/* 決済直後の完了／確認中通知バナー */}
               {showPaidBanner && (
-                <div className="p-3.5 rounded-2xl bg-[#D2E7DF]/50 border border-[#3E8E84]/40 flex items-start justify-between gap-3">
-                  <div className="flex items-start gap-2.5 text-xs">
-                    <CheckCircle2 className="w-4 h-4 text-[#3E8E84] shrink-0 mt-0.5" strokeWidth={2} />
-                    <div className="space-y-0.5">
-                      <p className="font-bold text-[#2C2B29]">
-                        お支払いが完了し、レッスン日程が確定しました！
-                      </p>
-                      <p className="text-[11px] text-[#5E5B54]">
-                        選択中のトークで当日の待ち合わせ場所や持ち物の確認を引き続き行えます。
-                      </p>
+                isWaitingPaymentWebhook ? (
+                  <div className="p-3.5 rounded-2xl bg-sky-50 border border-sky-200 flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 text-xs">
+                      <RefreshCw className="w-4 h-4 text-sky-600 animate-spin shrink-0 mt-0.5" strokeWidth={2} />
+                      <div className="space-y-0.5">
+                        <p className="font-bold text-sky-900">
+                          決済を確認しています…
+                        </p>
+                        <p className="text-[11px] text-sky-800">
+                          Stripe の決済完了通知を反映中です。数秒で自動的に「支払い完了・日程確定」へ切り替わります。
+                        </p>
+                      </div>
                     </div>
+                    <button
+                      type="button"
+                      onClick={() => refreshChatData(true)}
+                      className="px-2.5 py-1 rounded-full bg-white border border-sky-300 text-[11px] font-bold text-sky-800 hover:bg-sky-100 cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      今すぐ更新
+                    </button>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => setShowPaidBanner(false)}
-                    aria-label="通知を閉じる"
-                    className="p-1 rounded-full text-[#5E5B54] hover:text-[#2C2B29] cursor-pointer shrink-0"
-                  >
-                    <X className="w-4 h-4" strokeWidth={1.75} />
-                  </button>
-                </div>
+                ) : (
+                  <div className="p-3.5 rounded-2xl bg-[#D2E7DF]/50 border border-[#3E8E84]/40 flex items-start justify-between gap-3">
+                    <div className="flex items-start gap-2.5 text-xs">
+                      <CheckCircle2 className="w-4 h-4 text-[#3E8E84] shrink-0 mt-0.5" strokeWidth={2} />
+                      <div className="space-y-0.5">
+                        <p className="font-bold text-[#2C2B29]">
+                          お支払いが完了し、レッスン日程が確定しました！
+                        </p>
+                        <p className="text-[11px] text-[#5E5B54]">
+                          選択中のトークで当日の待ち合わせ場所や持ち物の確認を引き続き行えます。
+                        </p>
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowPaidBanner(false)}
+                      aria-label="通知を閉じる"
+                      className="p-1 rounded-full text-[#5E5B54] hover:text-[#2C2B29] cursor-pointer shrink-0"
+                    >
+                      <X className="w-4 h-4" strokeWidth={1.75} />
+                    </button>
+                  </div>
+                )
               )}
 
               {/* LINE風 2ペインチャットコンテナ */}
@@ -847,6 +1107,9 @@ export default function ChatClient({
                       filteredRooms.map(
                         ({
                           roomKey,
+                          dbRoomId,
+                          parentId,
+                          coachId,
                           bookings: roomBookings,
                           bookingIds,
                           bookingMetas,
@@ -876,7 +1139,15 @@ export default function ChatClient({
                             <button
                               key={roomKey}
                               type="button"
-                              onClick={() => handleSelectRoom(roomKey, bookingIds)}
+                              onClick={() =>
+                                handleSelectRoom(
+                                  roomKey,
+                                  bookingIds,
+                                  dbRoomId,
+                                  parentId,
+                                  coachId
+                                )
+                              }
                               className={`w-full text-left p-3 sm:p-3.5 flex items-start gap-2.5 sm:gap-3 transition-colors cursor-pointer ${
                                 isSelected
                                   ? 'bg-[#FCE7A2]/35'
@@ -1033,9 +1304,12 @@ export default function ChatClient({
                                 {selectedBooking.service?.title}
                               </p>
                               <p className="text-[10px] text-[#8A857B] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                                <span className="font-mono text-[#5E5B54]">
+                                  予約ID: {selectedBooking.id.slice(0, 8)}...
+                                </span>
                                 <span>キャンセル・日程変更は前日正午（12:00）まで無料（受信時刻基準）</span>
                                 <Link
-                                  href="/contact"
+                                  href={`/contact?bookingId=${encodeURIComponent(selectedBooking.id)}`}
                                   className="font-bold text-[#3E8E84] underline hover:text-[#2f7169]"
                                 >
                                   キャンセル・振替の連絡窓口（/contact）
@@ -1045,22 +1319,29 @@ export default function ChatClient({
                           </div>
 
                           <div className="flex items-center gap-1.5 shrink-0">
-                            {selectedRoom.dbRoomId && (
-                              <button
-                                type="button"
-                                onClick={() => {
-                                  setReportError(null);
-                                  setShowReportModal(true);
-                                }}
-                                title="安全上の懸念・規約違反を運営事務局へ通報する"
-                                className="h-7 sm:h-8 px-2.5 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-[10px] sm:text-[11px] font-bold text-rose-700 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                              >
-                                <Flag className="w-3 h-3" strokeWidth={1.75} />
-                                <span>通報する</span>
-                              </button>
+                            {isPartyMember && selectedRoom.dbRoomId && (
+                              selectedRoom.safetyState.isSuspended ? (
+                                <span className="h-7 sm:h-8 px-2.5 rounded-full border border-rose-200 bg-rose-50 text-[10px] sm:text-[11px] font-bold text-rose-700 inline-flex items-center gap-1 whitespace-nowrap shrink-0">
+                                  <ShieldAlert className="w-3 h-3" strokeWidth={1.75} />
+                                  <span>通報受付済・停止中</span>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button"
+                                  onClick={() => {
+                                    setReportError(null);
+                                    setShowReportModal(true);
+                                  }}
+                                  title="安全上の懸念・規約違反を運営事務局へ通報する"
+                                  className="h-7 sm:h-8 px-2.5 rounded-full border border-rose-200 bg-rose-50/70 hover:bg-rose-100 text-[10px] sm:text-[11px] font-bold text-rose-700 inline-flex items-center gap-1 transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                                >
+                                  <Flag className="w-3 h-3" strokeWidth={1.75} />
+                                  <span>通報する</span>
+                                </button>
+                              )
                             )}
 
-                            {!selectedDeletedBy && (
+                            {isPartyMember && !selectedDeletedBy && (
                               chatState.canDelete ? (
                                 <button
                                   type="button"
@@ -1369,7 +1650,7 @@ export default function ChatClient({
                       </div>
 
                       {/* 定型文選択パネル */}
-                      {chatState.isWritable && showQuickTemplates && (
+                      {isPartyMember && chatState.isWritable && showQuickTemplates && (
                         <div className="p-3 bg-[#FDFBF7] border-t border-[#EADBCC] space-y-2">
                           <div className="flex items-center justify-between">
                             <span className="text-[11px] font-bold text-[#2C2B29] flex items-center gap-1.5">
@@ -1402,7 +1683,14 @@ export default function ChatClient({
 
                       {/* メッセージ入力エリア */}
                       <div className="p-3 bg-white border-t border-[#EADBCC]">
-                        {chatState.isWritable ? (
+                        {!isPartyMember ? (
+                          <div className="p-3 rounded-2xl text-xs font-bold flex items-center gap-2 border bg-slate-50 border-slate-200 text-slate-600">
+                            <Shield className="w-4 h-4 text-[#3E8E84] shrink-0" strokeWidth={1.75} />
+                            <span>
+                              管理者閲覧モード（このルームの当事者ではないため、メッセージ送信・削除・通報は読み取り専用です）
+                            </span>
+                          </div>
+                        ) : chatState.isWritable ? (
                           <form
                             onSubmit={(e) => {
                               e.preventDefault();
@@ -1426,6 +1714,7 @@ export default function ChatClient({
                             <input
                               ref={inputRef}
                               type="text"
+                              maxLength={2000}
                               placeholder="メッセージを入力（連絡先交換は不要です）"
                               value={inputText}
                               onChange={(e) => setInputText(e.target.value)}

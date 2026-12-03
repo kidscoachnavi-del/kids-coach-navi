@@ -8,6 +8,7 @@ import {
   aggregateDemandTrends,
   type DemandRequest,
 } from '@/lib/demand-requests';
+import { SPORT_CATEGORIES } from '@/data/kids-coach-master';
 import {
   CoachProfile,
   CoachConnectStatus,
@@ -292,6 +293,10 @@ export default function CoachDashboardClient({
 
   /** 需要ランキングから新規出品モーダルをプリセットして開く */
   const handleCreateFromDemand = (sportName: string, areaName: string) => {
+    if (!isCoachApproved) {
+      showToast('運営による審査承認後にレッスン商品を出品できます。');
+      return;
+    }
     setEditingServiceId(null);
     setNewTitle(`【${areaName}】${sportName} マンツーマン指導 60分`);
     setNewCategory(sportName);
@@ -337,9 +342,13 @@ export default function CoachDashboardClient({
 
   // 2. レッスン商品新規出品・編集（Supabase保存）
   const handleOpenCreateModal = () => {
+    if (!isCoachApproved) {
+      showToast('運営による審査承認後にレッスン商品を出品できます。');
+      return;
+    }
     setEditingServiceId(null);
     setNewTitle('');
-    setNewCategory('かけっこ・陸上');
+    setNewCategory(SPORT_CATEGORIES[0]?.name || 'かけっこ・陸上');
     setNewAreas('世田谷区、目黒区');
     setNewPrice(6500);
     setNewDesc('');
@@ -360,8 +369,8 @@ export default function CoachDashboardClient({
 
   const handleCreateService = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (newPrice < 5000) {
-      alert('最低料金は5,000円（税込）以上で設定してください。');
+    if (!Number.isInteger(newPrice) || newPrice < 5000 || newPrice > 100000) {
+      showToast('料金は5,000円〜100,000円の整数（税込）で設定してください。');
       return;
     }
 
@@ -605,7 +614,7 @@ export default function CoachDashboardClient({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {profile.id && isCoachApproved && (
+              {profile.id && canPublishSlots ? (
                 <Link
                   href={`/coaches/${profile.id}`}
                   target="_blank"
@@ -614,7 +623,12 @@ export default function CoachDashboardClient({
                   <ExternalLink className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
                   <span>公開プロフィール・空き枠を見る</span>
                 </Link>
-              )}
+              ) : profile.id && isCoachApproved ? (
+                <span className="h-9 px-3.5 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap">
+                  <Lock className="w-3.5 h-3.5 shrink-0" strokeWidth={1.75} />
+                  <span>Stripe連携完了後に公開されます</span>
+                </span>
+              ) : null}
               <Link
                 href="/coach/terms"
                 className="h-9 px-3.5 rounded-full bg-white border border-[#EADBCC] hover:border-[#3E8E84] text-xs font-bold text-[#5E5B54] hover:text-[#3E8E84] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
@@ -674,13 +688,15 @@ export default function CoachDashboardClient({
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 mb-1">
                       <span className="text-[10px] sm:text-[11px] font-bold text-[#3E8E84] bg-[#3E8E84]/10 px-2.5 py-0.5 rounded-full whitespace-nowrap">
-                        {isCoachApproved
+                        {canPublishSlots
                           ? '審査承認済（プロフィール公開中）'
-                          : profile.review_status === 'awaiting_photos'
-                            ? '写真提出待ち'
-                            : profile.review_status === 'rejected'
-                              ? '審査見送り（再申請可能）'
-                              : '運営審査中'}
+                          : isCoachApproved
+                            ? '審査承認済（Stripe連携完了後に公開）'
+                            : profile.review_status === 'awaiting_photos'
+                              ? '写真提出待ち'
+                              : profile.review_status === 'rejected'
+                                ? '審査見送り（再申請可能）'
+                                : '運営審査中'}
                       </span>
                       <span
                         className={`text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap ${
@@ -717,6 +733,75 @@ export default function CoachDashboardClient({
                   </div>
                 </div>
               </div>
+
+              {/* 未承認（写真提出待ち・審査中・却下）コーチ向け案内バナー */}
+              {!isCoachApproved && (
+                <div
+                  className={`p-4 sm:p-5 rounded-3xl border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs ${
+                    profile.review_status === 'rejected'
+                      ? 'bg-rose-50 border-rose-200 text-rose-900'
+                      : profile.review_status === 'awaiting_photos'
+                        ? 'bg-sky-50 border-sky-200 text-sky-900'
+                        : 'bg-amber-50 border-amber-200 text-amber-900'
+                  }`}
+                >
+                  <div className="flex items-start gap-2.5">
+                    <AlertTriangle
+                      className={`w-4 h-4 shrink-0 mt-0.5 ${
+                        profile.review_status === 'rejected'
+                          ? 'text-rose-600'
+                          : profile.review_status === 'awaiting_photos'
+                            ? 'text-sky-600'
+                            : 'text-amber-600'
+                      }`}
+                    />
+                    <div className="space-y-1">
+                      <p className="font-bold">
+                        {profile.review_status === 'rejected'
+                          ? '今回の申請は承認見送りとなりました（内容を修正して再申請できます）'
+                          : profile.review_status === 'awaiting_photos'
+                            ? '本人確認用写真（顔写真・リアルタイム撮影）の提出待ちです'
+                            : '現在、運営事務局にて登録内容・本人確認写真の目視審査を行っています'}
+                      </p>
+                      {profile.application_number && (
+                        <p className="text-[11px] font-mono">
+                          申請番号：{profile.application_number}
+                        </p>
+                      )}
+                      {profile.review_status === 'rejected' && profile.rejection_reason && (
+                        <p className="text-[11px] font-bold text-rose-800 bg-white/80 px-3 py-2 rounded-xl border border-rose-200">
+                          見送り理由：{profile.rejection_reason}
+                        </p>
+                      )}
+                      <p className="text-[11px] leading-relaxed opacity-90">
+                        {profile.review_status === 'rejected'
+                          ? 'ご指摘内容を修正のうえ、コーチ登録申請ページより再度ご申請ください。'
+                          : profile.review_status === 'awaiting_photos'
+                            ? '受付確認メールに記載された専用リンクから写真2点をご提出ください。リンクの有効期限（7日間）が切れた場合は、お問い合わせ窓口より再発行をご依頼ください。'
+                            : '審査完了後（通常1〜2営業日以内）にメールでご連絡いたします。承認後に Stripe Connect 連携およびレッスン出品・空き枠公開が可能になります。'}
+                      </p>
+                    </div>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {profile.review_status === 'rejected' && (
+                      <Link
+                        href="/coach/onboarding"
+                        className="h-9 px-4 rounded-full bg-rose-600 hover:bg-rose-700 text-white text-xs font-bold inline-flex items-center justify-center whitespace-nowrap transition-colors"
+                      >
+                        内容を修正して再申請する
+                      </Link>
+                    )}
+                    {profile.review_status === 'awaiting_photos' && (
+                      <Link
+                        href="/contact"
+                        className="h-9 px-4 rounded-full bg-sky-700 hover:bg-sky-800 text-white text-xs font-bold inline-flex items-center justify-center whitespace-nowrap transition-colors"
+                      >
+                        リンク再発行を問い合わせる
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              )}
 
               {/* 合計報酬サマリーカード */}
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
@@ -1135,11 +1220,19 @@ export default function CoachDashboardClient({
 
                   <button
                     type="button"
+                    disabled={!isCoachApproved}
+                    title={
+                      !isCoachApproved
+                        ? '運営による審査承認後にレッスン商品を出品できます'
+                        : undefined
+                    }
                     onClick={handleOpenCreateModal}
-                    className="w-full sm:w-auto h-11 px-5 rounded-full bg-[#E3644F] hover:bg-[#d05540] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap"
+                    className="w-full sm:w-auto h-11 px-5 rounded-full bg-[#E3644F] hover:bg-[#d05540] text-white font-bold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer whitespace-nowrap disabled:opacity-45 disabled:cursor-not-allowed"
                   >
                     <Plus className="w-4 h-4 shrink-0" strokeWidth={1.75} />
-                    <span>新しいレッスンを出品</span>
+                    <span>
+                      {isCoachApproved ? '新しいレッスンを出品' : '審査承認後に出品可能'}
+                    </span>
                   </button>
                 </div>
 
@@ -1224,7 +1317,7 @@ export default function CoachDashboardClient({
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 pt-1">
-                          {profile.id && (
+                          {profile.id && canPublishSlots ? (
                             <Link
                               href={`/coaches/${profile.id}`}
                               target="_blank"
@@ -1233,7 +1326,12 @@ export default function CoachDashboardClient({
                               <ExternalLink className="w-3 h-3 shrink-0" strokeWidth={1.75} />
                               <span>ページ確認</span>
                             </Link>
-                          )}
+                          ) : profile.id && isCoachApproved ? (
+                            <span className="h-8 px-3 rounded-full bg-amber-50 border border-amber-200 text-amber-800 text-[10px] font-bold inline-flex items-center gap-1">
+                              <Lock className="w-3 h-3 shrink-0" strokeWidth={1.75} />
+                              <span>Stripe連携完了後に公開</span>
+                            </span>
+                          ) : null}
                           <button
                             type="button"
                             onClick={() => handleOpenEditModal(srv)}
@@ -1280,7 +1378,7 @@ export default function CoachDashboardClient({
                           空き枠の公開・予約受付には Stripe Connect の有効化が必要です（現在：{connectMeta.label}）
                         </p>
                         <p className="text-[11px] text-amber-800">
-                          プロフィール自体は審査承認時点で公開されていますが、初回レッスンの空き枠公開と予約確定は本人確認・振込口座登録の完了（有効化）が条件となります。
+                          公開プロフィール掲載および初回レッスンの空き枠公開・予約確定は、審査承認と Stripe Connect での本人確認・振込口座登録の完了（有効化）が条件となります。
                         </p>
                       </div>
                     </div>
@@ -1491,16 +1589,12 @@ export default function CoachDashboardClient({
                       }}
                       className="w-full h-11 pl-3 pr-9 py-2.5 rounded-xl border border-[#EADBCC] text-xs font-bold text-[#2C2B29] bg-white leading-normal appearance-none cursor-pointer focus:outline-none focus:border-[#E3644F]"
                     >
-                      <option value="かけっこ・走り方">かけっこ・走り方</option>
-                      <option value="水泳・息継ぎ">水泳・息継ぎ</option>
-                      <option value="鉄棒・逆上がり">鉄棒・逆上がり</option>
-                      <option value="なわとび・二重跳び">なわとび・二重跳び</option>
-                      {![
-                        'かけっこ・走り方',
-                        '水泳・息継ぎ',
-                        '鉄棒・逆上がり',
-                        'なわとび・二重跳び',
-                      ].includes(newCategory) && (
+                      {SPORT_CATEGORIES.map((sport) => (
+                        <option key={sport.slug} value={sport.name}>
+                          {sport.name}
+                        </option>
+                      ))}
+                      {!SPORT_CATEGORIES.some((s) => s.name === newCategory) && (
                         <option value={newCategory}>{newCategory}</option>
                       )}
                     </select>
@@ -1513,12 +1607,13 @@ export default function CoachDashboardClient({
 
                 <div>
                   <label htmlFor="service-price" className="block font-bold text-[#2C2B29] mb-1">
-                    指導料金（下限5,000円〜） <span className="text-[#E3644F]">*</span>
+                    指導料金（5,000円〜100,000円） <span className="text-[#E3644F]">*</span>
                   </label>
                   <input
                     id="service-price"
                     type="number"
                     min={5000}
+                    max={100000}
                     step={500}
                     required
                     value={newPrice}

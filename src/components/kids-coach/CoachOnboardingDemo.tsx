@@ -547,7 +547,12 @@ export default function CoachOnboardingDemo() {
   const hasVerifiedLiveSelfie = Boolean(liveSelfieUrl);
   const isComplianceReady = hasAvatar && hasVerifiedLiveSelfie;
   const hasBasicRequiredFields = Boolean(
-    displayName.trim() && coachEmail.trim() && title.trim() && coachingExperienceYears
+    displayName.trim() &&
+      coachEmail.trim() &&
+      title.trim() &&
+      coachingExperienceYears &&
+      selectedSports.length > 0 &&
+      selectedAreas.length > 0
   );
   const canSubmitFull = isComplianceReady && agreedToTerms;
   const canSubmitSplit = hasBasicRequiredFields && agreedToTerms && !isComplianceReady;
@@ -582,6 +587,16 @@ export default function CoachOnboardingDemo() {
 
     if (!coachingExperienceYears) {
       setSubmitError('指導経験年数を選択してください。');
+      return;
+    }
+
+    if (selectedSports.length === 0) {
+      setSubmitError('指導できるメイン種目を1つ以上選択してください。');
+      return;
+    }
+
+    if (selectedAreas.length === 0) {
+      setSubmitError('対応エリアを1つ以上選択してください。');
       return;
     }
 
@@ -941,14 +956,17 @@ export default function CoachOnboardingDemo() {
                   </div>
                 </div>
 
+                <p className="text-[11px] text-[#5E5B54] leading-relaxed">
+                  申請内容の修正が必要な場合は、申請番号を添えてお問い合わせ窓口よりご連絡ください。
+                </p>
+
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => setIsSubmitted(false)}
-                    className="w-full sm:w-auto h-11 px-5 rounded-full bg-white border border-[#EADBCC] hover:border-[#2C2B29] text-xs font-bold text-[#5E5B54] cursor-pointer"
+                  <Link
+                    href="/contact"
+                    className="w-full sm:w-auto inline-flex h-11 px-5 rounded-full bg-white border border-[#EADBCC] hover:border-[#2C2B29] text-xs font-bold text-[#5E5B54] items-center justify-center transition-colors whitespace-nowrap"
                   >
-                    ← 入力内容を修正する
-                  </button>
+                    申請内容の修正を問い合わせる
+                  </Link>
                   <Link
                     href="/"
                     className="w-full sm:w-auto inline-flex h-11 px-6 rounded-full bg-[#2C2B29] hover:bg-[#3E8E84] text-white font-bold text-xs items-center justify-center gap-2 transition-colors whitespace-nowrap"

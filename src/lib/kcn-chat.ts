@@ -1,5 +1,6 @@
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
+import { isKcnAdminUser } from '@/lib/kcn-admin-auth';
 import type {
   Booking,
   ChatMessage,
@@ -73,7 +74,7 @@ export async function resolveAndFetchChatData(): Promise<ChatFetchResult> {
       ? createAdminClient()
       : supabase;
 
-    const [{ data: kcnUser }, { data: ownCoach }] = await Promise.all([
+    const [{ data: kcnUser }, { data: ownCoach }, { data: profile }] = await Promise.all([
       db
         .from('kcn_users')
         .select('id, role, name, email')
@@ -84,11 +85,18 @@ export async function resolveAndFetchChatData(): Promise<ChatFetchResult> {
         .select(COACH_PROFILE_COLUMNS)
         .eq('id', user.id)
         .maybeSingle(),
+      db
+        .from('profiles')
+        .select('role')
+        .eq('id', user.id)
+        .maybeSingle(),
     ]);
 
-    const isAdmin =
-      user.email?.toLowerCase() === 'info@swim-partners.com' ||
-      kcnUser?.role === 'admin';
+    const isAdmin = isKcnAdminUser({
+      email: user.email,
+      kcnRole: kcnUser?.role,
+      profileRole: profile?.role,
+    });
     const isCoach = Boolean(ownCoach) || kcnUser?.role === 'coach';
 
     const resolvedRole: UserRole = isAdmin

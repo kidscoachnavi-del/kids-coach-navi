@@ -20,18 +20,101 @@ import {
   issueCoachPhotoToken,
   isValidOpaqueTokenFormat,
   safeCompareHexHash,
+  validatePhotoDataUrl,
 } from '@/lib/kcn-photo-token';
 
 const CONTACT_RECIPIENT =
   process.env.CONTACT_TO_EMAIL || 'info.swimpartners@gmail.com';
 
+// 軽量IPレート制限（15分あたり最大10回）
+const REGISTER_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
+const REGISTER_RATE_LIMIT_MAX_REQUESTS = 10;
+const registerRateLimitMap = new Map<string, number[]>();
+
+function getClientIp(req: NextRequest): string {
+  const forwarded = req.headers.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  return req.headers.get('x-real-ip')?.trim() || 'unknown';
+}
+
+function checkRegisterRateLimit(ip: string): boolean {
+  const now = Date.now();
+  const cutoff = now - REGISTER_RATE_LIMIT_WINDOW_MS;
+  const timestamps = (registerRateLimitMap.get(ip) || []).filter(
+    (ts) => ts > cutoff
+  );
+  if (timestamps.length >= REGISTER_RATE_LIMIT_MAX_REQUESTS) {
+    registerRateLimitMap.set(ip, timestamps);
+    return false;
+  }
+  timestamps.push(now);
+  registerRateLimitMap.set(ip, timestamps);
+
+  if (registerRateLimitMap.size > 500) {
+    for (const [key, list] of registerRateLimitMap.entries()) {
+      const valid = list.filter((ts) => ts > cutoff);
+      if (valid.length === 0) {
+        registerRateLimitMap.delete(key);
+      } else {
+        registerRateLimitMap.set(key, valid);
+      }
+    }
+  }
+  return true;
+}
+
+/**
+ * Supabase Auth の全ユーザーをページネーション走査してメールアドレス一致ユーザーを検索する
+ */
+async function findAuthUserByEmail(
+  supabase: ReturnType<typeof createAdminClient>,
+  email: string
+): Promise<{ id: string; email?: string | null } | null> {
+  const target = email.toLowerCase();
+  const perPage = 1000;
+  const maxPages = 20;
+
+  for (let page = 1; page <= maxPages; page++) {
+    const { data, error } = await supabase.auth.admin.listUsers({
+      page,
+      perPage,
+    });
+    if (error || !data?.users || data.users.length === 0) {
+      break;
+    }
+    const matched = data.users.find(
+      (u) => u.email?.toLowerCase() === target
+    );
+    if (matched) {
+      return matched;
+    }
+    if (data.users.length < perPage) {
+      break;
+    }
+  }
+  return null;
+}
+
 /**
  * 本人確認済みコーチ新規登録・審査申請 API (POST /api/kcn/coach/register)
- * - 申請データは専用テーブル kcn_coach_applications へ保存し、公開プロフィール (kcn_coach_profiles) には一切触れない
+ * - 申請データは専用テーブル kcn_coach_applications へ保存し、公開プロフィールには一切触れない
  * - 承認済みコーチの再申請も許可しつつ、未処理申請（awaiting_photos / pending_review）がある場合は二重申請を防止（409）
  * - 運営（info.swimpartners@gmail.com / Google Chat）へ目視審査依頼を通知
  */
 export async function POST(req: NextRequest) {
+  if (!checkRegisterRateLimit(getClientIp(req))) {
+    return NextResponse.json(
+      {
+        error:
+          '短時間に多数の申請リクエストが送信されました。しばらく時間をおいて再度お試しください。',
+      },
+      { status: 429 }
+    );
+  }
+
   if (
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
     !process.env.SUPABASE_SERVICE_ROLE_KEY
@@ -61,22 +144,27 @@ export async function POST(req: NextRequest) {
     const photoHandoffToken = body?.photoHandoffToken;
     const photoHandoffSecret = body?.photoHandoffSecret;
     const sportCategories = Array.isArray(body?.selectedSports)
-      ? body.selectedSports.filter((s: unknown): s is string => typeof s === 'string').slice(0, 3)
+      ? body.selectedSports
+          .filter((s: unknown): s is string => typeof s === 'string' && s.trim().length > 0)
+          .map((s: string) => s.trim())
+          .slice(0, 3)
       : [];
     const targetAreas = Array.isArray(body?.selectedAreas)
-      ? body.selectedAreas.filter((a: unknown): a is string => typeof a === 'string')
+      ? body.selectedAreas
+          .filter((a: unknown): a is string => typeof a === 'string' && a.trim().length > 0)
+          .map((a: string) => a.trim())
       : [];
     const rawExperience =
       typeof body?.coachingExperienceYears === 'string'
         ? body.coachingExperienceYears.trim()
         : '';
-    if (rawExperience && !isValidCoachingExperienceYears(rawExperience)) {
+    if (!rawExperience || !isValidCoachingExperienceYears(rawExperience)) {
       return NextResponse.json(
-        { error: '指導経験年数の選択値が不正です。' },
+        { error: '指導経験年数を選択してください。' },
         { status: 400 }
       );
     }
-    const coachingExperienceYears = rawExperience || null;
+    const coachingExperienceYears = rawExperience;
     const { qualifications, qualificationOther } =
       normalizeCoachQualificationsInput(
         body?.qualifications,
@@ -92,6 +180,39 @@ export async function POST(req: NextRequest) {
         { error: '必須項目（お名前・メール・肩書き）が不足しています。' },
         { status: 400 }
       );
+    }
+
+    if (sportCategories.length === 0) {
+      return NextResponse.json(
+        { error: '指導できるメイン種目を1つ以上選択してください。' },
+        { status: 400 }
+      );
+    }
+
+    if (targetAreas.length === 0) {
+      return NextResponse.json(
+        { error: '対応エリアを1つ以上選択してください。' },
+        { status: 400 }
+      );
+    }
+
+    // 直接送信された写真データがある場合は形式・サイズ上限を厳格に検証する
+    if (avatarUrl) {
+      const avatarCheck = validatePhotoDataUrl(avatarUrl, '公開プロフィール用 顔写真');
+      if (!avatarCheck.ok) {
+        return NextResponse.json({ error: avatarCheck.error }, { status: 400 });
+      }
+      avatarUrl = avatarCheck.value;
+    }
+    if (liveSelfieUrl) {
+      const selfieCheck = validatePhotoDataUrl(
+        liveSelfieUrl,
+        'リアルタイム顔撮影画像'
+      );
+      if (!selfieCheck.ok) {
+        return NextResponse.json({ error: selfieCheck.error }, { status: 400 });
+      }
+      liveSelfieUrl = selfieCheck.value;
     }
 
     const supabase = createAdminClient();
@@ -229,15 +350,9 @@ export async function POST(req: NextRequest) {
       if (authCreated?.user) {
         authUserId = authCreated.user.id;
       } else {
-        // 既に Supabase Auth に存在するメールアドレスの場合は既存ユーザーIDを取得して連携する
+        // 既に Supabase Auth に存在するメールアドレスの場合は全ページ走査で既存ユーザーIDを取得して連携する
         console.warn('kcn coach createUser fallback:', authErr?.message);
-        const { data: listData } = await supabase.auth.admin.listUsers({
-          page: 1,
-          perPage: 1000,
-        });
-        const matchedAuth = listData?.users?.find(
-          (u) => u.email?.toLowerCase() === email.toLowerCase()
-        );
+        const matchedAuth = await findAuthUserByEmail(supabase, email);
         if (matchedAuth) {
           const matchedIdentityCheck = evaluateCoachRegistrationIdentity({
             authenticatedUserId,
