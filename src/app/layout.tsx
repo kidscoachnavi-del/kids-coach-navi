@@ -30,12 +30,10 @@ export const metadata: Metadata = {
   },
 };
 
-// 全ページ共通のビューポート設定（スケーリング・ズーム制御）
+// 全ページ共通のビューポート設定（アクセシビリティ確保のためピンチズームを許可）
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
-  maximumScale: 1,
-  userScalable: false,
   viewportFit: "cover", // safe-area-inset 対応（ノッチ付き端末）
   interactiveWidget: "resizes-content", // ソフトキーボード展開時のレイアウトシフト防止
 };

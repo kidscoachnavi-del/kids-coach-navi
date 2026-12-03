@@ -42,6 +42,7 @@ export async function generateMetadata({
     openGraph: {
       type: 'profile',
       locale: 'ja_JP',
+      siteName: 'キッズコーチナビ',
       url: `${SITE_URL}/coaches/${coach.id}`,
       title,
       description,
@@ -65,6 +66,8 @@ export default async function CoachDetailPage({ params }: CoachPageProps) {
     notFound();
   }
 
+  const hasAvailableSlots = slots.some((s) => s.status === 'available');
+
   // AIO・検索エンジン向けのコーチ構造化データ（Person / Service / BreadcrumbList）
   const coachJsonLd = [
     {
@@ -83,7 +86,9 @@ export default async function CoachDetailPage({ params }: CoachPageProps) {
         '@type': 'Offer',
         price: coach.hourlyRate,
         priceCurrency: 'JPY',
-        availability: 'https://schema.org/InStock',
+        availability: hasAvailableSlots
+          ? 'https://schema.org/InStock'
+          : 'https://schema.org/PreOrder',
       },
     },
     {
@@ -91,7 +96,8 @@ export default async function CoachDetailPage({ params }: CoachPageProps) {
       '@type': 'BreadcrumbList',
       itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'ホーム', item: `${SITE_URL}/` },
-        { '@type': 'ListItem', position: 2, name: `${coach.name} コーチ`, item: `${SITE_URL}/coaches/${coach.id}` },
+        { '@type': 'ListItem', position: 2, name: 'コーチ一覧', item: `${SITE_URL}/coaches` },
+        { '@type': 'ListItem', position: 3, name: `${coach.name} コーチ`, item: `${SITE_URL}/coaches/${coach.id}` },
       ],
     },
   ];
@@ -110,8 +116,8 @@ export default async function CoachDetailPage({ params }: CoachPageProps) {
               ホーム
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-[#5E5B54]/60 shrink-0" strokeWidth={1.75} />
-            <Link href="/#coaches" className="hover:text-[#E3644F] transition-colors">
-              コーチ・種目紹介
+            <Link href="/coaches" className="hover:text-[#E3644F] transition-colors">
+              コーチ一覧
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-[#5E5B54]/60 shrink-0" strokeWidth={1.75} />
             <span className="text-[#2C2B29] font-bold truncate">

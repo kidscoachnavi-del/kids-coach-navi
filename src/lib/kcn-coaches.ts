@@ -15,23 +15,33 @@ import { canCoachPublishOrConfirmBooking } from '@/lib/kcn-stripe-connect';
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'];
 
-function toAvailableSlot(row: {
-  id: string;
-  coach_id: string;
-  start_time: string;
-  end_time: string;
-  is_booked: boolean;
-}): AvailableSlot {
+function toAvailableSlot(
+  row: {
+    id: string;
+    service_id?: string | null;
+    coach_id: string;
+    start_time: string;
+    end_time: string;
+    is_booked: boolean;
+  },
+  serviceMap: Map<string, PublishedCoachService>
+): AvailableSlot {
   const start = new Date(row.start_time);
   const end = new Date(row.end_time);
   const jstStart = new Date(start.toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }));
   const jstEnd = new Date(end.toLocaleString('en-US', { timeZone: 'Asia/Tokyo' }));
   const pad = (n: number) => String(n).padStart(2, '0');
   const date = `${jstStart.getFullYear()}-${pad(jstStart.getMonth() + 1)}-${pad(jstStart.getDate())}`;
+  const linkedService = row.service_id ? serviceMap.get(row.service_id) : undefined;
 
   return {
     id: row.id,
     coachId: row.coach_id,
+    serviceId: row.service_id || undefined,
+    serviceTitle: linkedService?.title || undefined,
+    serviceCategory: linkedService?.sportCategory || undefined,
+    price: linkedService?.price,
+    durationMinutes: linkedService?.durationMinutes,
     date,
     dayOfWeek: WEEKDAYS[jstStart.getDay()] ?? '土',
     startTime: `${pad(jstStart.getHours())}:${pad(jstStart.getMinutes())}`,
@@ -72,7 +82,7 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
           .eq('is_published', true),
         supabase
           .from('kcn_service_slots')
-          .select('id, coach_id, start_time, end_time, is_booked')
+          .select('id, service_id, coach_id, start_time, end_time, is_booked')
           .eq('is_booked', false)
           .gte('start_time', new Date().toISOString())
           .order('start_time', { ascending: true }),
@@ -137,7 +147,7 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
       return {
         id: c.id,
         name: c.display_name,
-        kana: c.display_name,
+        kana: '',
         initial: c.display_name.slice(0, 1),
         title: c.title,
         avatar: c.avatar_url || '',
@@ -179,9 +189,17 @@ export async function fetchApprovedCoachesWithSlots(): Promise<{
         .map((c) => c.id as string)
     );
 
+    // 枠ごとに紐づくサービス情報（レッスン名・正確な料金・所要時間）を引けるようマップ化
+    const serviceMap = new Map<string, PublishedCoachService>();
+    for (const coach of coaches) {
+      for (const svc of coach.publishedServices || []) {
+        serviceMap.set(svc.id, svc);
+      }
+    }
+
     const slots: AvailableSlot[] = (dbSlots || [])
       .filter((row) => activeConnectCoachIds.has(row.coach_id))
-      .map(toAvailableSlot);
+      .map((row) => toAvailableSlot(row, serviceMap));
 
     return { coaches, slots, fromDatabase: true };
   } catch (err) {

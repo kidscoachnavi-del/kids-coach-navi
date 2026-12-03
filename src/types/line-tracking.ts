@@ -18,7 +18,7 @@ export interface LineAccessLog {
     is_converted: boolean;        // 申込完了したか
     converted_at?: string | null; // 申込完了日時
     student_id?: string | null;   // 申込後の生徒ID
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
 }
 
 export interface LineUserTag {
@@ -29,7 +29,7 @@ export interface LineUserTag {
     tag_category: 'behavior' | 'status' | 'campaign' | 'automation' | 'audience' | 'custom';
     display_name?: string | null;
     student_id?: string | null;
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
 }
 
 export interface TrackingKpiSummary {
@@ -59,7 +59,7 @@ export interface RecordAccessParams {
     utmMedium?: string | null;
     utmCampaign?: string | null;
     userAgent?: string | null;
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
 }
 
 /**
@@ -85,7 +85,7 @@ export interface LineUserActivity {
     activity_type: LineActivityType;
     activity_title: string;          // 表示用タイトル（例: 「友だち追加」「メッセージ送信」「リッチメニュータップ」）
     activity_detail?: string | null; // 詳細内容（メッセージ本文、スタンプ名、URL、ポストバック値など）
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
 }
 
 export interface ActivityKpiSummary {

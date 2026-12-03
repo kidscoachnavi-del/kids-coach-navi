@@ -29,6 +29,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'ja_JP',
+    siteName: 'キッズコーチナビ',
     url: `${SITE_URL}/sports`,
     title: PAGE_TITLE,
     description: PAGE_DESCRIPTION,
@@ -158,8 +159,8 @@ export default function SportsIndexPage() {
                   </div>
 
                   {/* カードフッター */}
-                  <div className="px-6 py-4 bg-[#FDFBF7] border-t border-[#EADBCC]/80 flex items-center justify-between text-xs">
-                    <div>
+                  <div className="px-6 py-4 bg-[#FDFBF7] border-t border-[#EADBCC]/80 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <div className="min-w-0">
                       <span className="text-[10px] text-[#5E5B54] font-bold block">
                         推奨年齢: {category.recommendedAges}
                       </span>
@@ -170,10 +171,10 @@ export default function SportsIndexPage() {
                         / 60分
                       </span>
                     </div>
-                    <span className="inline-flex items-center gap-1 font-bold text-[#3E8E84] group-hover:text-[#E3644F] transition-colors">
+                    <span className="inline-flex items-center gap-1 font-bold text-[#3E8E84] group-hover:text-[#E3644F] transition-colors whitespace-nowrap shrink-0">
                       <span>詳しく見る</span>
                       <ArrowRight
-                        className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform"
+                        className="w-3.5 h-3.5 group-hover:translate-x-0.5 transition-transform shrink-0"
                         strokeWidth={1.75}
                       />
                     </span>

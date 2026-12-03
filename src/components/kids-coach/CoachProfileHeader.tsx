@@ -29,7 +29,7 @@ export default function CoachProfileHeader({ coach }: CoachProfileHeaderProps) {
       {/* 戻るボタン＆認証ステータス */}
       <div className="flex flex-wrap items-center justify-between gap-2 mb-6 pb-4 border-b border-[#EADBCC]">
         <Link
-          href="/#coaches"
+          href="/coaches"
           className="inline-flex items-center gap-1.5 text-xs font-bold text-[#5E5B54] hover:text-[#E3644F] transition-colors"
         >
           <ArrowLeft className="w-4 h-4" strokeWidth={1.75} />
@@ -77,9 +77,11 @@ export default function CoachProfileHeader({ coach }: CoachProfileHeaderProps) {
 
           <h1 className="font-heading text-2xl sm:text-3xl font-bold text-[#2C2B29] tracking-tight">
             {coach.name} コーチ
-            <span className="ml-2 text-xs sm:text-sm font-sans font-normal text-[#5E5B54]">
-              ({coach.kana})
-            </span>
+            {coach.kana && coach.kana !== coach.name && (
+              <span className="ml-2 text-xs sm:text-sm font-sans font-normal text-[#5E5B54]">
+                ({coach.kana})
+              </span>
+            )}
           </h1>
 
           <p className="text-xs sm:text-sm font-bold text-[#5E5B54] mt-1">

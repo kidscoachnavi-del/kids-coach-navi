@@ -11,16 +11,22 @@ import { useTheme } from "next-themes"
 import { Toaster as Sonner, type ToasterProps, toast } from "sonner"
 import { sanitizeErrorMessage } from "@/lib/error-formatter"
 
+type ToastErrorFn = typeof toast.error & { __isSanitized?: boolean }
+
 // Next.js本番ビルドでのServer Components renderマスクエラー表示を完全に防ぐグローバル・インターセプター
 if (typeof window !== "undefined" && toast && typeof toast.error === "function") {
-  const originalToastError = toast.error.bind(toast)
-  if (!(toast.error as any).__isSanitized) {
-    const interceptedToastError = (message: any, data?: any) => {
-      const safeMessage = sanitizeErrorMessage(message)
+  const currentToastError = toast.error as ToastErrorFn
+  if (!currentToastError.__isSanitized) {
+    const originalToastError = currentToastError.bind(toast)
+    const interceptedToastError: ToastErrorFn = (message, data) => {
+      const safeMessage =
+        typeof message === "string" || message instanceof Error
+          ? sanitizeErrorMessage(message)
+          : message
       return originalToastError(safeMessage, data)
     }
     interceptedToastError.__isSanitized = true
-    toast.error = interceptedToastError as any
+    toast.error = interceptedToastError
   }
 }
 

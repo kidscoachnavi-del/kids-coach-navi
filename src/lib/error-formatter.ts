@@ -18,8 +18,9 @@ export function sanitizeErrorMessage(
     } else if (error instanceof Error) {
         rawMessage = error.message;
     } else if (typeof error === 'object' && error !== null) {
-        const anyErr = error as any;
-        rawMessage = anyErr.message || anyErr.error || anyErr.statusText || '';
+        const errRecord = error as Record<string, unknown>;
+        const candidate = errRecord.message ?? errRecord.error ?? errRecord.statusText ?? '';
+        rawMessage = typeof candidate === 'string' ? candidate : String(candidate);
     }
 
     rawMessage = String(rawMessage || '').trim();

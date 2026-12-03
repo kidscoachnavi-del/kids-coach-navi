@@ -203,9 +203,8 @@ export default function HomePageClient({
   realSlots = [],
 }: HomePageClientProps) {
   const [viewport, setViewport] = useState<ViewportMode>('desktop');
-  const [showPreviewBar, setShowPreviewBar] = useState<boolean>(
-    process.env.NODE_ENV !== 'production'
-  );
+  // 開発環境のみプレビューバーを有効化（本番環境では ?preview=1 でも露出させない）
+  const showPreviewBar = process.env.NODE_ENV !== 'production';
   const [selectedSport, setSelectedSport] = useState<SportKey>('kakekko');
   const [selectedArea, setSelectedArea] = useState<string>('世田谷区');
   const [voiceFilter, setVoiceFilter] = useState<VoiceSportFilter>('all');
@@ -338,15 +337,6 @@ export default function HomePageClient({
         };
       })()
     : null;
-
-  useEffect(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('preview') === '1') {
-        setShowPreviewBar(true);
-      }
-    }
-  }, []);
 
   const viewportMaxWidth = !showPreviewBar
     ? '100%'
@@ -498,11 +488,9 @@ export default function HomePageClient({
             {/* 右上ハンバーガーメニュー（lg未満のみ表示） */}
             <button
               type="button"
-              aria-label="Menu"
-              onClick={() => {
-                setMenuOpen((prev) => !prev);
-                showToast('メニューを開きます');
-              }}
+              aria-label={menuOpen ? 'メニューを閉じる' : 'メニューを開く'}
+              aria-expanded={menuOpen}
+              onClick={() => setMenuOpen((prev) => !prev)}
               className="lg:hidden p-2 -mr-2 text-[#2C2B29] hover:opacity-70 transition-opacity focus:outline-none cursor-pointer"
             >
               {menuOpen ? (
@@ -749,21 +737,19 @@ export default function HomePageClient({
               </div>
             </section>
 
-            {/* 共通Navbar/Footerの /#coaches リンク切れ防止：公開コーチ0件時も高さ0のアンカーを置く */}
-            {!hasBookableCoaches && <div id="coaches" aria-hidden="true" />}
-
             {/* ==================== 3. 直近で予約できるコーチ例 ==================== */}
-            {hasBookableCoaches && (
             <section id="coaches" className="px-4 sm:px-6 py-14 max-w-xl mx-auto border-t border-[#EADBCC]/60 lg:max-w-4xl lg:py-20">
               <div className="text-center space-y-2 mb-6">
                 <span className="inline-block text-[10px] font-bold tracking-widest uppercase text-[#E3644F] bg-orange-50 px-3 py-1 rounded-full font-en">
                   Live Coaches
                 </span>
                 <h2 className="font-heading text-xl sm:text-2xl lg:text-3xl font-bold text-[#2C2B29]">
-                  直近で予約できるコーチ
+                  {hasBookableCoaches ? '直近で予約できるコーチ' : '公開中のコーチ・空き枠'}
                 </h2>
                 <p className="text-xs text-[#5E5B54]">
-                  種目を切り替えて、今週予約可能な本人確認済みコーチと空き枠を確認できます。
+                  {hasBookableCoaches
+                    ? '種目を切り替えて、今週予約可能な本人確認済みコーチと空き枠を確認できます。'
+                    : '現在、本人確認済みコーチと予約枠を順次公開準備中です。種目別ページやコーチ募集ページもご覧いただけます。'}
                 </p>
               </div>
 
@@ -961,7 +947,13 @@ export default function HomePageClient({
                     href={`/sports/${selectedTab.sportSlug}`}
                     className="px-4 py-2 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold transition-colors"
                   >
-                    {selectedTab.sportLabel}の他エリアを見る
+                    {selectedTab.sportLabel}の対応エリアを見る
+                  </Link>
+                  <Link
+                    href="/sports"
+                    className="px-4 py-2 rounded-full bg-[#FDFBF7] border border-[#EADBCC] hover:border-[#3E8E84] text-[#2C2B29] text-xs font-bold transition-colors"
+                  >
+                    種目一覧を見る
                   </Link>
                   <Link
                     href="/coaches"
@@ -979,7 +971,6 @@ export default function HomePageClient({
               </div>
               )}
             </section>
-            )}
 
             {/* ==================== 4. 課題提起セクション ==================== */}
             <section id="about" className="py-16 bg-white border-t border-[#EADBCC]/60">
@@ -1111,41 +1102,46 @@ export default function HomePageClient({
 
                 {/* 60分密度の比較グラフィック */}
                 <div className="bg-white/10 backdrop-blur-xs rounded-3xl p-5 sm:p-6 border border-white/20 space-y-4">
-                  <div className="flex items-center justify-between border-b border-white/15 pb-3">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 border-b border-white/15 pb-3">
                     <span className="font-heading text-xs sm:text-sm font-bold text-white">
-                      同じ「60分」でも、実質練習量がここまで変わります
+                      同じ「60分」でも、実質練習量の目安が変わります
                     </span>
-                    <span className="font-en text-[10px] font-bold text-[#F7D668] tracking-widest uppercase shrink-0 ml-2">
+                    <span className="font-en text-[10px] font-bold text-[#F7D668] tracking-widest uppercase shrink-0">
                       60 MIN DENSITY
                     </span>
                   </div>
 
                   {/* 従来の集団スクール */}
                   <div className="space-y-1.5">
-                    <div className="flex items-center justify-between text-[11px] font-bold text-white/80">
-                      <span>一般的な集団スクール（1クラス15名〜）</span>
-                      <span className="font-en">実質練習 約10〜15分</span>
+                    <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[11px] font-bold text-white/80">
+                      <span>一般的な集団スクール（1クラス15名〜の例）</span>
+                      <span className="font-en">実質練習の目安 約10〜15分</span>
                     </div>
                     <div className="w-full h-3 rounded-full bg-black/20 overflow-hidden flex">
                       <div className="w-[22%] bg-white/70 h-full" />
                       <div className="w-[78%] bg-white/15 h-full" />
                     </div>
                     <p className="text-[10px] text-white/70">
-                      順番待ち・移動・説明の時間が大半を占め、フォーム修正まで手が回らない
+                      順番待ち・移動・説明の時間が多くなりやすく、個別フォーム修正まで手が回りにくい傾向があります
                     </p>
                   </div>
 
                   {/* キッズコーチナビ */}
                   <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center justify-between text-xs font-bold text-[#FCE7A2]">
+                    <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-0.5 sm:gap-2 text-xs font-bold text-[#FCE7A2]">
                       <span>キッズコーチナビ（完全マンツーマン）</span>
-                      <span className="font-en text-sm font-extrabold text-[#F7D668]">60分フル指導（練習量 約4倍）</span>
+                      <span className="font-en text-xs sm:text-sm font-extrabold text-[#F7D668]">
+                        60分個別指導（練習量の目安 最大約4倍※）
+                      </span>
                     </div>
                     <div className="w-full h-3.5 rounded-full bg-black/20 overflow-hidden">
                       <div className="w-full bg-[#F7D668] h-full rounded-full" />
                     </div>
                     <p className="text-[11px] text-white/95 font-bold pt-0.5">
-                      開始10分でつまずきの原因を見極め、褒めて自信を育む声かけで「あ、できた！」を引き出します。
+                      冒頭でつまずきのポイントを丁寧に確認し、褒めて自信を育む声かけで「あ、できた！」を目指します。
+                    </p>
+                    <p className="text-[10px] text-white/65">
+                      ※一般的な集団指導（1クラス15名〜）における順番待ち時間との比較目安であり、種目・お子様の体調により休憩を含めて調整します。
                     </p>
                   </div>
                 </div>
@@ -1179,19 +1175,19 @@ export default function HomePageClient({
                           REASON 01
                         </span>
                         <span className="text-[10px] font-bold text-[#E3644F] bg-orange-50 px-2.5 py-0.5 rounded-full">
-                          練習量 約4倍
+                          個別集中60分
                         </span>
                       </div>
                       <h3 className="font-heading text-sm sm:text-base font-bold text-[#2C2B29] leading-snug">
                         待ち時間ゼロの60分・完全オーダーメイド指導
                       </h3>
                       <p className="text-xs text-[#5E5B54] leading-relaxed">
-                        他の生徒を待つ時間は1秒もありません。水慣れから運動会対策まで、お子様の歩幅に合わせて60分間フルに使います。
+                        他の生徒を待つ時間がないため、水慣れから運動会対策まで、お子様の歩幅に合わせて60分間しっかり練習できます。
                       </p>
                       <div className="flex flex-wrap gap-x-3 gap-y-1 pt-0.5 text-[10px] font-bold text-[#2C2B29]">
                         <span className="inline-flex items-center gap-1">
                           <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
-                          <span>開始10分で原因を特定</span>
+                          <span>つまずきの原因を丁寧に確認</span>
                         </span>
                         <span className="inline-flex items-center gap-1">
                           <Check className="w-3 h-3 text-[#3E8E84]" strokeWidth={2} />
@@ -1774,6 +1770,9 @@ export default function HomePageClient({
                 </p>
               </div>
               <div className="flex flex-wrap justify-center gap-4 lg:gap-6 text-white/70 text-[11px] lg:text-xs">
+                <Link href="/coach-recruit" className="hover:text-white transition-colors">
+                  コーチ募集・登録
+                </Link>
                 <Link href="/faq" className="hover:text-white transition-colors">
                   よくある質問
                 </Link>
@@ -1789,12 +1788,9 @@ export default function HomePageClient({
                 <Link href="/tokushoho" className="hover:text-white transition-colors">
                   特定商取引法
                 </Link>
-                {/* PC（lg以上）のみ：ヘッダーから外したコーチ向け・予約管理リンク */}
+                {/* PC（lg以上）のみ：予約管理・コーチ管理画面リンク */}
                 <Link href="/chat" className="hidden lg:inline hover:text-white transition-colors">
                   チャット・予約管理
-                </Link>
-                <Link href="/coach/onboarding" className="hidden lg:inline hover:text-white transition-colors">
-                  コーチ新規登録
                 </Link>
                 <Link href="/coach/dashboard" className="hidden lg:inline hover:text-white transition-colors">
                   コーチ管理画面
