@@ -29,6 +29,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: 'website',
     locale: 'ja_JP',
+    siteName: 'キッズコーチナビ',
     url: `${SITE_URL}/coaches`,
     title: PAGE_TITLE,
     description: PAGE_DESCRIPTION,

@@ -1,11 +1,11 @@
 {
-  "name": "Swim Partners Manager",
-  "short_name": "SwimCoach",
-  "description": "Lesson reporting and management for Swim Partners",
+  "name": "キッズコーチナビ",
+  "short_name": "キッズコーチナビ",
+  "description": "小学生のスポーツ・運動のマンツーマン個人指導コーチマッチング",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#ffffff",
+  "background_color": "#FDFBF7",
+  "theme_color": "#FDFBF7",
   "icons": [
     {
       "src": "/icon-192.png",

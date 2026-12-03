@@ -4,6 +4,9 @@ import { fetchApprovedCoachesWithSlots } from '@/lib/kcn-coaches';
 
 const CORE_AREA_SLUGS = ['setagaya', 'meguro', 'minato', 'shibuya', 'shinagawa', 'shinjuku'];
 
+// 新規承認コーチの公開ページを即時反映させるため動的生成を指定
+export const dynamic = 'force-dynamic';
+
 /**
  * Googleクローラー・AI検索エンジン向け動的サイトマップ (/sitemap.xml)
  * キッズコーチナビの公開ページ群（トップ・種目・種目×初期6区・コーチ詳細）を自動通知

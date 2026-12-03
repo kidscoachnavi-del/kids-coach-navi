@@ -1,4 +1,4 @@
-// キッズコーチナビ マスタデータ・共通型定義（運営主体: 株式会社Wellne）
+// キッズコーチナビ マスタデータ・共通型定義（運営主体: SWIM PARTNERS）
 
 export interface PublishedCoachService {
   id: string;
@@ -43,6 +43,11 @@ export interface Coach {
 export interface AvailableSlot {
   id: string;
   coachId: string;
+  serviceId?: string;
+  serviceTitle?: string;
+  serviceCategory?: string;
+  price?: number;
+  durationMinutes?: number;
   date: string; // "2026-11-14"
   dayOfWeek: string; // "土"
   startTime: string; // "10:00"
@@ -67,22 +72,22 @@ export const SPORT_CATEGORIES: SportCategory[] = [
   {
     slug: 'running',
     name: 'かけっこ・陸上',
-    badge: '運動会対策No.1',
+    badge: '運動会・徒競走対策',
     code: '01 / RUNNING',
-    shortDesc: '走り方フォーム改善、運動会1等賞対策、スタートダッシュ特訓',
-    longDesc: '「走るのが遅い」「腕振りがぎこちない」をプロが分析。足の接地、腕振り、姿勢を楽しく改善し、短期間で目に見えてタイムが縮まります。',
-    subCategories: ['走り方フォーム改善', '運動会1等賞対策', 'スタートダッシュ特訓', '姿勢・体幹強化'],
+    shortDesc: '走り方フォーム改善、運動会・徒競走対策、スタートダッシュ練習',
+    longDesc: '「走るのが遅い」「腕振りがぎこちない」を丁寧に分析。足の接地、腕振り、姿勢を楽しく改善し、お子様のペースに合わせてフォーム向上・タイム短縮を目指します。',
+    subCategories: ['走り方フォーム改善', '運動会・徒競走対策', 'スタートダッシュ練習', '姿勢・体幹づくり'],
     recommendedAges: '3歳〜高校生（中心は小学生）',
     priceFrom: 5000,
   },
   {
     slug: 'school-pe',
     name: '学校体育克服',
-    badge: '苦手ゼロへ',
+    badge: '苦手克服サポート',
     code: '02 / GYMNASTICS',
-    shortDesc: '逆上がり・鉄棒、跳び箱、縄跳び・二重跳び、球技基礎',
+    shortDesc: '逆上がり・鉄棒、跳び箱、縄跳び・二重跳び、マット運動',
     longDesc: '体育の授業でつまずきがちな鉄棒や跳び箱を完全マンツーマンで指導。スモールステップで恐怖心を取り除き、「できた！」の達成感を育みます。',
-    subCategories: ['逆上がり・鉄棒', '跳び箱（開脚跳び）', '縄跳び・二重跳び', 'マット運動・球技基礎'],
+    subCategories: ['逆上がり・鉄棒', '跳び箱（開脚跳び）', '縄跳び・二重跳び', 'マット運動・体育基礎'],
     recommendedAges: '3歳〜高校生（中心は小学生）',
     priceFrom: 5000,
   },

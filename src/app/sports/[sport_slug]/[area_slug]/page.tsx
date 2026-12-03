@@ -37,12 +37,30 @@ export async function generateMetadata({
   }
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+  const title = `【${area.name}】子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ`;
+  const description = `${area.prefecture}${area.name}で受けられる子ども向け${category.name}の出張レッスン。ご希望の駅・エリア周辺での個別指導に対応。入会金・月会費なしの都度払い。運営：SWIM PARTNERS。`;
 
   return {
-    title: `【${area.name}】子ども向け${category.name}の出張マンツーマン指導 | キッズコーチナビ`,
-    description: `${area.prefecture}${area.name}で受けられる子ども向け${category.name}の出張レッスン。ご希望の駅・エリア周辺での個別指導に対応。入会金・月会費なしの都度払い。運営：SWIM PARTNERS。`,
+    title,
+    description,
     alternates: {
       canonical: `${siteUrl}/sports/${category.slug}/${area.slug}`,
+    },
+    openGraph: {
+      type: 'website',
+      locale: 'ja_JP',
+      siteName: 'キッズコーチナビ',
+      url: `${siteUrl}/sports/${category.slug}/${area.slug}`,
+      title,
+      description,
+      images: [
+        {
+          url: '/og-default.png',
+          width: 1200,
+          height: 630,
+          alt: title,
+        },
+      ],
     },
   };
 }
@@ -65,44 +83,64 @@ export default async function SportAreaPage({ params }: SportAreaPageProps) {
 
   const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
 
-  // 構造化データ（LocalBusiness + Service 複合）
-  const localBusinessJsonLd = {
-    '@context': 'https://schema.org',
-    '@type': 'LocalBusiness',
-    name: `キッズコーチナビ ${area.name} ${category.name}出張指導`,
-    image: `${siteUrl}/og-default.png`,
-    '@id': `https://kids-coach-navi.com/sports/${sport_slug}/${area_slug}`,
-    url: `https://kids-coach-navi.com/sports/${sport_slug}/${area_slug}`,
-    priceRange: '¥5,000〜',
-    address: {
-      '@type': 'PostalAddress',
-      addressLocality: area.name,
-      addressRegion: area.prefecture,
-      addressCountry: 'JP',
-    },
-    geo: {
-      '@type': 'GeoCoordinates',
-      latitude: 35.6585805,
-      longitude: 139.7454329,
-    },
-    parentOrganization: {
-      '@type': 'Organization',
-      name: 'SWIM PARTNERS',
-      url: 'https://kids-coach-navi.com',
-    },
-    makesOffer: {
-      '@type': 'Offer',
-      itemOffered: {
-        '@type': 'Service',
-        name: `${area.name}での子ども向け${category.name}マンツーマン指導`,
-        description: `${area.prefecture}${area.name}（${area.stationAreas.join('・')}）を中心とした出張個人指導。`,
+  // 構造化データ（Service + BreadcrumbList：実店舗を持たない出張指導サービスとして正しくマークアップ）
+  const sportAreaJsonLd = [
+    {
+      '@context': 'https://schema.org',
+      '@type': 'Service',
+      '@id': `${siteUrl}/sports/${sport_slug}/${area_slug}`,
+      url: `${siteUrl}/sports/${sport_slug}/${area_slug}`,
+      name: `キッズコーチナビ ${area.name} ${category.name}出張マンツーマン指導`,
+      serviceType: `子ども向け${category.name}出張マンツーマン指導`,
+      description: `${area.prefecture}${area.name}（${area.stationAreas.join('・')}）を中心とした子ども向け出張個人指導。`,
+      image: `${siteUrl}/og-default.png`,
+      provider: {
+        '@type': 'Organization',
+        name: 'SWIM PARTNERS',
+        url: siteUrl,
+      },
+      areaServed: {
+        '@type': 'AdministrativeArea',
+        name: `${area.prefecture}${area.name}`,
+      },
+      audience: {
+        '@type': 'Audience',
+        audienceType: '3歳〜高校生（中心は小学生）',
+      },
+      offers: {
+        '@type': 'Offer',
+        price: category.priceFrom,
+        priceCurrency: 'JPY',
+        availability: hasAvailableSlots
+          ? 'https://schema.org/InStock'
+          : 'https://schema.org/PreOrder',
       },
     },
-  };
+    {
+      '@context': 'https://schema.org',
+      '@type': 'BreadcrumbList',
+      itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'ホーム', item: `${siteUrl}/` },
+        { '@type': 'ListItem', position: 2, name: '種目一覧', item: `${siteUrl}/sports` },
+        {
+          '@type': 'ListItem',
+          position: 3,
+          name: category.name,
+          item: `${siteUrl}/sports/${category.slug}`,
+        },
+        {
+          '@type': 'ListItem',
+          position: 4,
+          name: area.name,
+          item: `${siteUrl}/sports/${category.slug}/${area.slug}`,
+        },
+      ],
+    },
+  ];
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] text-[#2C2B29] flex flex-col font-sans">
-      <JsonLd data={localBusinessJsonLd} />
+      <JsonLd data={sportAreaJsonLd} />
       <KidsCoachNavbar />
 
       <main className="flex-1 py-8 md:py-12">

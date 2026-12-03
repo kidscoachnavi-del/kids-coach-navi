@@ -17,21 +17,21 @@ export default function ErrorBoundary({
     }, [error]);
 
     return (
-        <div className="min-h-[60vh] flex items-center justify-center p-4">
-            <div className="max-w-md w-full bg-white rounded-3xl border border-zinc-200/80 shadow-xl p-6 sm:p-8 text-center space-y-6">
-                <div className="w-16 h-16 rounded-2xl bg-amber-50 border border-amber-200/60 text-amber-600 flex items-center justify-center mx-auto shadow-xs">
-                    <AlertCircle className="w-8 h-8" />
+        <div className="min-h-[60vh] bg-[#FDFBF7] text-[#2C2B29] flex items-center justify-center p-4 font-sans">
+            <div className="max-w-md w-full bg-white rounded-3xl border border-[#EADBCC] shadow-sm p-6 sm:p-8 text-center space-y-6">
+                <div className="w-16 h-16 rounded-2xl bg-[#FCE7A2]/80 border border-[#EADBCC] text-[#E3644F] flex items-center justify-center mx-auto shadow-xs">
+                    <AlertCircle className="w-8 h-8" strokeWidth={1.75} />
                 </div>
 
                 <div className="space-y-2">
-                    <h2 className="text-xl font-bold text-slate-900 tracking-tight">
+                    <h2 className="font-heading text-xl font-bold text-[#2C2B29] tracking-tight">
                         一時的なエラーが発生しました
                     </h2>
-                    <p className="text-sm text-zinc-600 leading-relaxed">
+                    <p className="text-sm text-[#5E5B54] leading-relaxed">
                         ページの読み込み中に一時的な通信エラーまたはタイムアウトが発生しました。再度お試しいただくか、しばらく経ってからアクセスしてください。
                     </p>
                     {error.digest && (
-                        <p className="text-[11px] font-mono text-zinc-600 bg-zinc-50 py-1 px-2 rounded-md inline-block">
+                        <p className="text-[11px] font-mono text-[#5E5B54] bg-[#FDFBF7] border border-[#EADBCC] py-1 px-2.5 rounded-md inline-block">
                             エラー識別コード: {error.digest}
                         </p>
                     )}
@@ -39,18 +39,19 @@ export default function ErrorBoundary({
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
                     <button
+                        type="button"
                         onClick={() => reset()}
-                        className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-medium text-sm transition-all shadow-sm flex items-center justify-center gap-2 cursor-pointer"
+                        className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#E3644F] hover:bg-[#d05540] text-white font-bold text-sm transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap"
                     >
-                        <RotateCcw className="w-4 h-4" />
-                        再試行する
+                        <RotateCcw className="w-4 h-4 shrink-0" strokeWidth={1.75} />
+                        <span>再試行する</span>
                     </button>
                     <Link
-                        href="/admin"
-                        className="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-zinc-100 hover:bg-zinc-200 text-slate-800 font-medium text-sm transition-all flex items-center justify-center gap-2"
+                        href="/"
+                        className="w-full sm:w-auto px-5 py-2.5 rounded-full bg-[#FDFBF7] hover:bg-[#FCE7A2]/45 border border-[#EADBCC] hover:border-[#3E8E84] text-[#2C2B29] font-bold text-sm transition-all flex items-center justify-center gap-2 whitespace-nowrap"
                     >
-                        <Home className="w-4 h-4" />
-                        管理画面トップ
+                        <Home className="w-4 h-4 text-[#3E8E84] shrink-0" strokeWidth={1.75} />
+                        <span>トップページへ戻る</span>
                     </Link>
                 </div>
             </div>

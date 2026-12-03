@@ -264,7 +264,7 @@ export interface LineChatMessage {
     sender_label?: string | null;
     is_read: boolean;
     status: 'received' | 'sent' | 'success' | 'failed' | 'draft';
-    metadata?: Record<string, any>;
+    metadata?: Record<string, unknown>;
 }
 
 export interface LineChatThreadUser {

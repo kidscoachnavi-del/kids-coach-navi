@@ -30,6 +30,7 @@ export const metadata: Metadata = {
     openGraph: {
         type: 'website',
         locale: 'ja_JP',
+        siteName: 'キッズコーチナビ',
         url: `${SITE_URL}/coach-recruit`,
         title: PAGE_TITLE,
         description: PAGE_DESCRIPTION,
@@ -45,8 +46,7 @@ export const metadata: Metadata = {
 };
 
 const ONBOARDING_URL =
-    process.env.NEXT_PUBLIC_COACH_ONBOARDING_URL ||
-    'https://kids-coach-navi.com/coach/onboarding';
+    process.env.NEXT_PUBLIC_COACH_ONBOARDING_URL || '/coach/onboarding';
 
 const BENEFITS = [
     {
@@ -159,7 +159,7 @@ export default function CoachRecruitPage() {
             <header className="sticky top-0 z-20 border-b border-[#E6E1D8] bg-[#FAF8F5]/95 backdrop-blur-sm">
                 <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 py-3.5">
                     <Link
-                        href="https://kids-coach-navi.com/"
+                        href="/"
                         className="flex flex-col min-w-0"
                     >
                         <span className="text-base sm:text-lg font-extrabold tracking-tight text-[#1C1917] truncate">
@@ -424,6 +424,9 @@ export default function CoachRecruitPage() {
                         </Link>
                         <Link href="/terms" className="hover:text-[#1C1917] transition-colors">
                             利用規約
+                        </Link>
+                        <Link href="/coach/terms" className="hover:text-[#1C1917] transition-colors">
+                            コーチ利用規約
                         </Link>
                         <Link href="/privacy" className="hover:text-[#1C1917] transition-colors">
                             プライバシー

@@ -5,13 +5,20 @@ import nextTs from "eslint-config-next/typescript";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Override default ignores of eslint-config-next.
+  // Next.js ビルド成果物および src/ 外の補助スクリプト・テスト・一時ディレクトリを除外
   globalIgnores([
-    // Default ignores of eslint-config-next:
     ".next/**",
     "out/**",
     "build/**",
     "next-env.d.ts",
+    "scripts/**",
+    "tests/**",
+    "scratch/**",
+    "tmp/**",
+    "*.mjs",
+    "*.js",
+    "*.cjs",
+    "*.ts",
   ]),
 ]);
 

@@ -1,11 +1,30 @@
-
 // Adapted from shadcn/ui
 import * as React from "react"
 
 const TOAST_LIMIT = 1
-const TOAST_REMOVE_DELAY = 1000000
 
-type ToasterToast = any // Minimal typing for now
+export type ToasterToast = {
+    id: string
+    title?: React.ReactNode
+    description?: React.ReactNode
+    action?: React.ReactNode
+    variant?: "default" | "destructive"
+    open?: boolean
+    onOpenChange?: (open: boolean) => void
+    [key: string]: unknown
+}
+
+type ToastInput = Omit<ToasterToast, "id">
+
+interface ToastState {
+    toasts: ToasterToast[]
+}
+
+type ToastAction =
+    | { type: "ADD_TOAST"; toast: ToasterToast }
+    | { type: "UPDATE_TOAST"; toast: Partial<ToasterToast> & { id: string } }
+    | { type: "DISMISS_TOAST"; toastId?: string }
+    | { type: "REMOVE_TOAST"; toastId?: string }
 
 let count = 0
 
@@ -14,24 +33,17 @@ function genId() {
     return count.toString()
 }
 
-type ActionType = {
-    ADD_TOAST: "ADD_TOAST"
-    UPDATE_TOAST: "UPDATE_TOAST"
-    DISMISS_TOAST: "DISMISS_TOAST"
-    REMOVE_TOAST: "REMOVE_TOAST"
-}
+let memoryState: ToastState = { toasts: [] }
+const listeners: Array<(state: ToastState) => void> = []
 
-let memoryState: any = { toasts: [] }
-const listeners: Array<(state: any) => void> = []
-
-function dispatch(action: any) {
+function dispatch(action: ToastAction) {
     memoryState = reducer(memoryState, action)
     listeners.forEach((listener) => {
         listener(memoryState)
     })
 }
 
-const reducer = (state: any, action: any) => {
+const reducer = (state: ToastState, action: ToastAction): ToastState => {
     switch (action.type) {
         case "ADD_TOAST":
             return {
@@ -41,14 +53,14 @@ const reducer = (state: any, action: any) => {
         case "UPDATE_TOAST":
             return {
                 ...state,
-                toasts: state.toasts.map((t: any) =>
+                toasts: state.toasts.map((t) =>
                     t.id === action.toast.id ? { ...t, ...action.toast } : t
                 ),
             }
         case "DISMISS_TOAST":
             return {
                 ...state,
-                toasts: state.toasts.map((t: any) =>
+                toasts: state.toasts.map((t) =>
                     t.id === action.toastId || action.toastId === undefined
                         ? {
                             ...t,
@@ -66,18 +78,18 @@ const reducer = (state: any, action: any) => {
             }
             return {
                 ...state,
-                toasts: state.toasts.filter((t: any) => t.id !== action.toastId),
+                toasts: state.toasts.filter((t) => t.id !== action.toastId),
             }
     }
 }
 
-function toast({ ...props }: any) {
+function toast({ ...props }: ToastInput) {
     const id = genId()
 
-    const update = (props: any) =>
+    const update = (nextProps: Partial<ToasterToast>) =>
         dispatch({
             type: "UPDATE_TOAST",
-            toast: { ...props, id },
+            toast: { ...nextProps, id },
         })
     const dismiss = () => dispatch({ type: "DISMISS_TOAST", toastId: id })
 
@@ -101,7 +113,7 @@ function toast({ ...props }: any) {
 }
 
 function useToast() {
-    const [state, setState] = React.useState(memoryState)
+    const [state, setState] = React.useState<ToastState>(memoryState)
 
     React.useEffect(() => {
         listeners.push(setState)
@@ -111,7 +123,7 @@ function useToast() {
                 listeners.splice(index, 1)
             }
         }
-    }, [state])
+    }, [])
 
     return {
         ...state,

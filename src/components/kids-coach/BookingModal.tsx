@@ -28,8 +28,9 @@ export default function BookingModal({
   durationMinutes,
   priceAmount,
 }: BookingModalProps) {
-  const effectiveDuration = durationMinutes ?? coach.durationMinutes ?? 60;
-  const effectivePrice = priceAmount ?? coach.hourlyRate;
+  const effectiveDuration =
+    slot.durationMinutes ?? durationMinutes ?? coach.durationMinutes ?? 60;
+  const effectivePrice = slot.price ?? priceAmount ?? coach.hourlyRate;
   // フォーム状態
   const [parentName, setParentName] = useState('');
   const [parentEmail, setParentEmail] = useState('');
@@ -137,12 +138,17 @@ export default function BookingModal({
 
           {/* 選択日時＆料金確認バナー（常時固定） */}
           <div className="bg-[#FCE7A2]/60 p-3.5 sm:p-4 border-b border-[#EADBCC] flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
-            <div className="space-y-0.5">
-              <span className="text-[11px] font-bold text-[#5E5B54] uppercase tracking-wider">
+            <div className="space-y-0.5 min-w-0">
+              <span className="text-[11px] font-bold text-[#5E5B54] uppercase tracking-wider block">
                 選択した日時
               </span>
+              {slot.serviceTitle && (
+                <div className="text-xs font-bold text-[#2C2B29] truncate">
+                  {slot.serviceTitle}
+                </div>
+              )}
               <div className="text-sm font-bold text-[#2C2B29] flex items-center gap-1.5">
-                <Clock className="w-4 h-4 text-[#E3644F]" strokeWidth={1.75} />
+                <Clock className="w-4 h-4 text-[#E3644F] shrink-0" strokeWidth={1.75} />
                 <span className="font-en">
                   {slot.date} ({slot.dayOfWeek}) {slot.startTime} - {slot.endTime}
                 </span>
@@ -255,7 +261,7 @@ export default function BookingModal({
               <input
                 type="text"
                 required
-                placeholder="例: 駒沢オリンピック公園 または 世田谷公園"
+                placeholder="例: 世田谷区 二子玉川駅周辺・ご自宅近くの広場など"
                 value={location}
                 onChange={(e) => setLocation(e.target.value)}
                 className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-white text-sm font-bold text-[#2C2B29] focus:outline-none focus:ring-2 focus:ring-[#E3644F]"

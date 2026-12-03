@@ -28,7 +28,7 @@ export default function KidsCoachFooter({
                 あなたの競技経験で、子どもたちの「できた！」を引き出しませんか？
               </h2>
               <p className="text-xs sm:text-sm text-[#5E5B54] leading-relaxed">
-                水泳・かけっこ・体操など、得意種目を活かして空き時間に出張指導。指導料金は自由に設定でき（1コマ5,000円〜・コーチ受取75%）、スケジュールも柔軟に管理できます。
+                水泳・かけっこ・体育対策（鉄棒・跳び箱・縄跳び等）の3領域で、得意種目を活かして空き時間に出張指導。指導料金は自由に設定でき（1コマ60分 5,000円〜・コーチ受取75%）、スケジュールも柔軟に管理できます。
               </p>
               <div className="flex flex-wrap items-center gap-4 pt-1 text-xs font-bold text-[#2C2B29]">
                 <span className="inline-flex items-center gap-1.5">

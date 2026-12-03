@@ -47,6 +47,7 @@ export async function generateMetadata({
     openGraph: {
       type: 'website',
       locale: 'ja_JP',
+      siteName: 'キッズコーチナビ',
       url: `${siteUrl}/sports/${category.slug}`,
       title,
       description,
@@ -74,6 +75,8 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
   const { coaches: allCoaches, slots: allSlots } = await fetchApprovedCoachesWithSlots();
   const coaches = filterCoachesForSport(allCoaches, sport_slug);
 
+  const siteUrl = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
+
   // Service 構造化データ（JSON-LD）
   const serviceJsonLd = {
     '@context': 'https://schema.org',
@@ -83,7 +86,7 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
     provider: {
       '@type': 'Organization',
       name: 'SWIM PARTNERS',
-      url: 'https://kids-coach-navi.com',
+      url: siteUrl,
     },
     description: category.longDesc,
     offers: {
@@ -115,8 +118,8 @@ export default async function SportCategoryPage({ params }: SportPageProps) {
               ホーム
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-[#5E5B54]/60 shrink-0" strokeWidth={1.75} />
-            <Link href="/#coaches" className="hover:text-[#E3644F] transition-colors">
-              種目カテゴリー
+            <Link href="/sports" className="hover:text-[#E3644F] transition-colors">
+              種目一覧
             </Link>
             <ChevronRight className="w-3.5 h-3.5 text-[#5E5B54]/60 shrink-0" strokeWidth={1.75} />
             <span className="text-[#2C2B29] font-bold truncate">

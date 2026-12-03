@@ -113,10 +113,10 @@ export default function BookingCalendarSection({
     [coach.hourlyRate, coach.durationMinutes, selectedDuration]
   );
 
-  // 月カレンダーで表示中の年月（初期値は最初の予約可能月）
+  // 月カレンダーで表示中の年月（初期値は最初の予約可能月、空き枠0件時はJST現在年月）
   const initialYm = useMemo(() => {
-    if (!firstAvailableDate) return { year: 2026, month: 11 };
-    const { year, month } = parseYmd(firstAvailableDate);
+    const baseYmd = firstAvailableDate || getTodayJstYmd();
+    const { year, month } = parseYmd(baseYmd);
     return { year, month };
   }, [firstAvailableDate]);
 
@@ -128,6 +128,16 @@ export default function BookingCalendarSection({
   // 選択されたスロット（予約モーダル用）
   const [selectedSlotForBooking, setSelectedSlotForBooking] =
     useState<AvailableSlot | null>(null);
+
+  // 複数価格帯のサービスが出品されているかを判定（枠ごとの実料金表示に使用）
+  const hasMultiplePrices = useMemo(() => {
+    const prices = new Set(
+      allSlots
+        .map((s) => s.price)
+        .filter((p): p is number => typeof p === 'number' && p > 0)
+    );
+    return prices.size > 1;
+  }, [allSlots]);
 
   // 選択中の日付のスロット
   const currentSlots = useMemo(() => {
@@ -482,7 +492,8 @@ export default function BookingCalendarSection({
             STEP 2. 1コマの時間を選択
           </label>
           <span className="text-[11px] font-bold text-[#3E8E84]">
-            選択中: {selectedDuration}分（¥{calculatedPrice.toLocaleString()}・税込）
+            選択中: {selectedDuration}分（¥{calculatedPrice.toLocaleString()}
+            {hasMultiplePrices ? '〜' : ''}・税込）
           </span>
         </div>
 
@@ -523,6 +534,7 @@ export default function BookingCalendarSection({
                   }`}
                 >
                   ¥{optPrice.toLocaleString()}
+                  {hasMultiplePrices ? '〜' : ''}
                 </span>
               </div>
             );
@@ -545,13 +557,18 @@ export default function BookingCalendarSection({
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-1 gap-3">
             {currentSlots.map((slot) => {
               const isAvailable = slot.status === 'available';
-              const computedEndTime = addMinutesToTime(
-                slot.startTime,
-                selectedDuration
-              );
+              const slotDuration = slot.durationMinutes || selectedDuration;
+              const slotPrice =
+                typeof slot.price === 'number' && slot.price > 0
+                  ? slot.price
+                  : calculatedPrice;
+              const computedEndTime =
+                slot.endTime || addMinutesToTime(slot.startTime, slotDuration);
               const computedSlot: AvailableSlot = {
                 ...slot,
                 endTime: computedEndTime,
+                durationMinutes: slotDuration,
+                price: slotPrice,
               };
 
               return (
@@ -580,8 +597,13 @@ export default function BookingCalendarSection({
                       <div className="font-en text-sm sm:text-base font-extrabold text-[#2C2B29] group-hover:text-[#E3644F] transition-colors whitespace-nowrap">
                         {slot.startTime} - {computedEndTime}
                       </div>
+                      {slot.serviceTitle && (
+                        <span className="text-[11px] text-[#2C2B29] font-bold block truncate">
+                          {slot.serviceTitle}
+                        </span>
+                      )}
                       <span className="text-[11px] text-[#5E5B54] font-bold block whitespace-nowrap">
-                        {selectedDuration}分・¥{calculatedPrice.toLocaleString()}
+                        {slotDuration}分・¥{slotPrice.toLocaleString()}（税込）
                       </span>
                     </div>
                   </div>
@@ -622,8 +644,8 @@ export default function BookingCalendarSection({
           onClose={() => setSelectedSlotForBooking(null)}
           coach={coach}
           slot={selectedSlotForBooking}
-          durationMinutes={selectedDuration}
-          priceAmount={calculatedPrice}
+          durationMinutes={selectedSlotForBooking.durationMinutes ?? selectedDuration}
+          priceAmount={selectedSlotForBooking.price ?? calculatedPrice}
         />
       )}
     </section>

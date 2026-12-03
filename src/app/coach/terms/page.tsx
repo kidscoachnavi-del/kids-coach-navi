@@ -37,7 +37,9 @@ export default function CoachTermsPage() {
               <h1 className="font-heading text-xl sm:text-2xl font-bold text-[#2C2B29]">
                 キッズコーチナビ 本人確認済みコーチ利用規約
               </h1>
-              <p className="text-[11px] text-[#8A857B]">運営事業者：SWIM PARTNERS</p>
+              <p className="text-[11px] text-[#8A857B]">
+                運営事業者：SWIM PARTNERS ／ 制定日：2026年12月1日 ／ 最終改定日：2026年12月3日
+              </p>
             </header>
 
             <section className="space-y-2">
@@ -92,7 +94,15 @@ export default function CoachTermsPage() {
             </section>
 
             <section className="space-y-2">
-              <h2 className="font-heading text-base font-bold text-[#2C2B29]">第6条（反社会的勢力の排除・準拠法・管轄）</h2>
+              <h2 className="font-heading text-base font-bold text-[#2C2B29]">第6条（本規約の変更）</h2>
+              <p>
+                1. 当社は、法令の改正、手数料・支払条件または安全基準の改定その他合理的な必要がある場合、民法第548条の4の定めに従い本規約を変更することがあります。<br />
+                2. 本規約を変更する場合は、変更後の規約の内容および効力発生日を、効力発生日までに本サービス上の掲示、コーチ管理画面での通知または登録メールアドレスへの連絡により周知します。変更後の効力発生日以降にコーチが本サービスを継続利用した場合、変更後の規約に同意したものとみなします。
+              </p>
+            </section>
+
+            <section className="space-y-2">
+              <h2 className="font-heading text-base font-bold text-[#2C2B29]">第7条（反社会的勢力の排除・準拠法・管轄）</h2>
               <p>
                 コーチは反社会的勢力に該当しないことを確約するものとします。本規約は日本法を準拠法とし、紛争については東京地方裁判所を第一審の専属的合意管轄裁判所とします。
               </p>
