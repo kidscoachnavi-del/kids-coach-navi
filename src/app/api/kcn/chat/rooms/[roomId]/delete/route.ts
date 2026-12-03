@@ -98,7 +98,7 @@ export async function POST(
     const [bookingsRes, openReportsRes] = await Promise.all([
       admin
         .from('kcn_bookings')
-        .select('id, status')
+        .select('id, status, created_at')
         .eq('parent_id', room.parent_id)
         .eq('coach_id', room.coach_id),
       admin
@@ -128,8 +128,10 @@ export async function POST(
     const chatState = evaluateIntegratedRoomChatState({
       bookings: (bookingsRes.data || []).map((b) => ({
         status: b.status,
+        createdAt: b.created_at ?? null,
       })),
       deletedByRole,
+      deletedAt: room.deleted_at,
       isSuspended: Boolean(room.is_suspended),
       hasOpenSafetyReport,
     });

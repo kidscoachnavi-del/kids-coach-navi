@@ -74,6 +74,7 @@ export interface CoachProfile {
   qualifications?: string[] | null;
   qualification_other?: string | null;
   review_status?: CoachReviewStatus;
+  rejection_reason?: string | null;
   created_at: string;
 }
 
@@ -127,7 +128,7 @@ export interface Booking {
   coach_id: string;
   status: BookingStatus;
   total_amount: number;
-  platform_fee: number; // 25% (株式会社Wellne)
+  platform_fee: number; // 25% (SWIM PARTNERS)
   coach_payout: number; // 75% (コーチ受取)
   stripe_payment_intent_id?: string | null;
   stripe_transfer_id?: string | null;
@@ -226,22 +227,25 @@ export function validateChatMessage(text: string): DisintermediationCheckResult 
     detectedWord = 'SNSアカウント表記';
   }
 
-  // 4. 直接取引・直接金銭授受のNGワード
+  // 4. 直接取引・直接金銭授受のNGワード（全該当語を大小文字非依存でマスク）
   const ngWords = [
     '直接取引', '直接振込', '手渡し', '個人間', '現金で', '直接会って',
     '手数料引いて', '安くします', '口座番号', 'paypay', 'ペイペイ', '銀行振込'
   ];
   for (const word of ngWords) {
-    if (text.toLowerCase().includes(word)) {
+    const escaped = word.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    const regex = new RegExp(escaped, 'gi');
+    if (regex.test(masked)) {
       hasViolation = true;
-      reason = `直接金銭授受や中抜きを示唆する語句（「${word}」）が検出されました。全レッスンはプラットフォーム内のStripe決済をご利用ください。`;
-      detectedWord = word;
-      masked = masked.replaceAll(word, '【規約禁止ワード】');
-      break;
+      if (!reason) {
+        reason = `直接金銭授受や中抜きを示唆する語句（「${word}」）が検出されました。全レッスンはプラットフォーム内のStripe決済をご利用ください。`;
+        detectedWord = word;
+      }
+      masked = masked.replace(regex, '【規約禁止ワード】');
     }
   }
 
-  // 5. 子ども安全ルール抵触ワード（自宅・車同乗・密室・保護者不在・着替え同行など）
+  // 5. 子ども安全ルール抵触ワード（自宅・車同乗・密室・保護者不在・着替え同行など・全該当語をマスク）
   const safetyViolationWords = [
     '自宅に呼',
     '自宅へ',
@@ -265,10 +269,11 @@ export function validateChatMessage(text: string): DisintermediationCheckResult 
   for (const word of safetyViolationWords) {
     if (masked.includes(word)) {
       hasViolation = true;
-      reason = `お子さまの安全ルール（保護者同伴・自宅や車内への立ち入り禁止・密室禁止等）に抵触するおそれのある表現（「${word}」）が検出されました。`;
-      detectedWord = word;
+      if (!reason) {
+        reason = `お子さまの安全ルール（保護者同伴・自宅や車内への立ち入り禁止・密室禁止等）に抵触するおそれのある表現（「${word}」）が検出されました。`;
+        detectedWord = word;
+      }
       masked = masked.replaceAll(word, '【安全規約警告ワード】');
-      break;
     }
   }
 

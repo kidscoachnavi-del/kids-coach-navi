@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { createAdminClient } from '@/lib/supabase/admin';
 import { sendKcnMail, KCN_CONTACT_EMAIL } from '@/lib/kcn-email';
+import { resolveAppOrigin } from '@/lib/kcn-auth-guards';
 import {
   getSafetyReportCategoryLabel,
   isValidSafetyReportCategory,
@@ -160,6 +161,13 @@ export async function POST(req: NextRequest) {
     }
 
     // 運営事務局へ緊急メール通知（ベストエフォート）
+    const appUrl = resolveAppOrigin(
+      process.env.NEXT_PUBLIC_APP_URL || req.nextUrl.origin,
+      {
+        NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+        NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+      }
+    );
     try {
       await sendKcnMail({
         to: KCN_CONTACT_EMAIL,
@@ -181,7 +189,7 @@ export async function POST(req: NextRequest) {
           details,
           ``,
           `▼ 管理画面（安全通報・停止管理）`,
-          `https://kids-coach-navi.com/admin`,
+          `${appUrl}/admin/kcn`,
         ].join('\n'),
       });
     } catch (mailErr) {

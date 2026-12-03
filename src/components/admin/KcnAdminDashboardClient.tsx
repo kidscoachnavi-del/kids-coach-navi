@@ -65,6 +65,8 @@ interface KcnCoach {
   bio: string;
   avatar_url: string | null;
   compliance_selfie_path: string | null;
+  has_avatar?: boolean;
+  has_compliance_selfie?: boolean;
   selfie_captured_at: string | null;
   sport_categories: string[];
   target_areas: string[];
@@ -92,6 +94,8 @@ interface KcnCoachApplication {
   bio: string;
   avatar_url: string | null;
   compliance_selfie_path: string | null;
+  has_avatar?: boolean;
+  has_compliance_selfie?: boolean;
   selfie_captured_at: string | null;
   sport_categories: string[];
   target_areas: string[];
@@ -134,6 +138,8 @@ interface KcnBooking {
   reversal_error?: string | null;
   stripe_refund_id?: string | null;
   refunded_at?: string | null;
+  slot_start_time?: string | null;
+  slot_end_time?: string | null;
   is_transfer_failed?: boolean;
   is_manual_payout_target?: boolean;
   created_at: string;
@@ -154,6 +160,7 @@ interface KcnSafetyReport {
   id: string;
   room_id: string;
   booking_id: string | null;
+  related_booking_id?: string | null;
   reporter_id: string;
   reporter_role: 'parent' | 'coach';
   reported_user_id: string;
@@ -236,11 +243,59 @@ const APPLICATION_SORT_ORDER: Record<CoachApplicationStatus, number> = {
   draft: 4,
 };
 
+function hasAvatarPhoto(app: {
+  avatar_url: string | null;
+  has_avatar?: boolean;
+}): boolean {
+  return Boolean(app.has_avatar) || Boolean(app.avatar_url?.trim());
+}
+
+function hasSelfiePhoto(app: {
+  compliance_selfie_path: string | null;
+  has_compliance_selfie?: boolean;
+}): boolean {
+  return (
+    Boolean(app.has_compliance_selfie) ||
+    Boolean(app.compliance_selfie_path?.trim())
+  );
+}
+
 function hasBothApplicationPhotos(app: {
   avatar_url: string | null;
   compliance_selfie_path: string | null;
+  has_avatar?: boolean;
+  has_compliance_selfie?: boolean;
 }): boolean {
-  return Boolean(app.avatar_url?.trim()) && Boolean(app.compliance_selfie_path?.trim());
+  return hasAvatarPhoto(app) && hasSelfiePhoto(app);
+}
+
+function formatLessonSlotJst(
+  startIso?: string | null,
+  endIso?: string | null
+): string {
+  if (!startIso) return '日時未設定';
+  const startDate = new Date(startIso);
+  if (Number.isNaN(startDate.getTime())) return startIso;
+  const datePart = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(startDate);
+  const timeFmt = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+  const startTime = timeFmt.format(startDate);
+  if (endIso) {
+    const endDate = new Date(endIso);
+    if (!Number.isNaN(endDate.getTime())) {
+      return `${datePart} ${startTime}〜${timeFmt.format(endDate)}`;
+    }
+  }
+  return `${datePart} ${startTime}`;
 }
 
 function canApproveApplication(app: KcnCoachApplication): boolean {
@@ -272,9 +327,15 @@ export default function KcnAdminDashboardClient() {
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState('');
   const [updatingApplicationId, setUpdatingApplicationId] = useState<string | null>(null);
+  const [reissuingPhotoAppId, setReissuingPhotoAppId] = useState<string | null>(null);
+  const [togglingCoachId, setTogglingCoachId] = useState<string | null>(null);
   const [actingBookingId, setActingBookingId] = useState<string | null>(null);
   const [previewApplication, setPreviewApplication] = useState<KcnCoachApplication | null>(null);
   const [previewOnTop, setPreviewOnTop] = useState(false);
+  const [photoCache, setPhotoCache] = useState<
+    Record<string, { avatar_url: string | null; compliance_selfie_path: string | null }>
+  >({});
+  const [loadingPhotoId, setLoadingPhotoId] = useState<string | null>(null);
   const [confirmAction, setConfirmAction] = useState<{
     application: KcnCoachApplication;
     action: 'approve' | 'reject';
@@ -373,6 +434,117 @@ export default function KcnAdminDashboardClient() {
   useEffect(() => {
     loadData();
   }, []);
+
+  /** 拡大比較モーダルを開き、未取得のBase64写真をオンデマンド取得する */
+  const openPreviewModal = async (
+    application: KcnCoachApplication,
+    onTop = false
+  ) => {
+    setPreviewApplication(application);
+    setPreviewOnTop(onTop);
+
+    const needsFetch =
+      !photoCache[application.id] &&
+      (hasAvatarPhoto(application) || hasSelfiePhoto(application));
+    if (!needsFetch) return;
+
+    setLoadingPhotoId(application.id);
+    try {
+      const res = await fetch(
+        `/api/admin/kcn?photoTarget=application&id=${encodeURIComponent(application.id)}`,
+        { cache: 'no-store' }
+      );
+      const data = await res.json().catch(() => null);
+      if (res.ok && data?.ok) {
+        setPhotoCache((prev) => ({
+          ...prev,
+          [application.id]: {
+            avatar_url: data.avatar_url || null,
+            compliance_selfie_path: data.compliance_selfie_path || null,
+          },
+        }));
+      }
+    } catch {
+      // 読み込み失敗時はモーダル内で再試行を促す
+    } finally {
+      setLoadingPhotoId((current) =>
+        current === application.id ? null : current
+      );
+    }
+  };
+
+  /** 写真提出待ち（awaiting_photos）申請へワンタイム写真提出リンクを再発行・メール送信する */
+  const handleReissuePhotoToken = async (application: KcnCoachApplication) => {
+    if (reissuingPhotoAppId) return;
+    setReissuingPhotoAppId(application.id);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch('/api/admin/kcn', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'reissue_photo_token',
+          applicationId: application.id,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setErrorMsg(data?.error || '写真提出リンクの再発行に失敗しました。');
+        return;
+      }
+      setSuccessMsg(
+        data.emailSent
+          ? `${application.display_name} コーチへ新しい写真提出リンク（7日間有効）をメール送信しました。`
+          : `${application.display_name} コーチの新しい写真提出リンクを発行しました（メール未送信: ${data.photoUploadUrl}）。`
+      );
+    } catch {
+      setErrorMsg('通信エラーが発生しました。');
+    } finally {
+      setReissuingPhotoAppId(null);
+    }
+  };
+
+  /** 公開済みコーチの公開／一時停止を切り替える */
+  const handleToggleCoachPublish = async (coach: KcnCoach) => {
+    if (togglingCoachId) return;
+    const isCurrentlyPublished = coach.review_status === 'approved';
+    const nextPublish = !isCurrentlyPublished;
+    const confirmText = nextPublish
+      ? `${coach.display_name} コーチの公開を再開しますか？`
+      : `${coach.display_name} コーチの公開を一時停止（一覧・予約受付から非公開化）しますか？`;
+    if (!window.confirm(confirmText)) return;
+
+    setTogglingCoachId(coach.id);
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    try {
+      const res = await fetch('/api/admin/kcn', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          action: 'toggle_coach_publish',
+          coachId: coach.id,
+          publish: nextPublish,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data?.ok) {
+        setErrorMsg(data?.error || 'コーチ公開状態の更新に失敗しました。');
+        return;
+      }
+      setSuccessMsg(
+        nextPublish
+          ? `${coach.display_name} コーチの公開を再開しました。`
+          : `${coach.display_name} コーチの公開を一時停止しました。`
+      );
+      await loadData();
+    } catch {
+      setErrorMsg('通信エラーが発生しました。');
+    } finally {
+      setTogglingCoachId(null);
+    }
+  };
 
   const openConfirmModal = (
     application: KcnCoachApplication,
@@ -1117,7 +1289,7 @@ export default function KcnAdminDashboardClient() {
                 <th className="py-3 px-4">担当コーチ / レッスン</th>
                 <th className="py-3 px-4">決済額 / 配分</th>
                 <th className="py-3 px-4">送金・返金状況</th>
-                <th className="py-3 px-4">申込日時</th>
+                <th className="py-3 px-4">実施日時 / 申込日時</th>
                 <th className="py-3 px-4">操作</th>
               </tr>
             </thead>
@@ -1216,8 +1388,13 @@ export default function KcnAdminDashboardClient() {
                           )}
                         </div>
                       </td>
-                      <td className="py-3 px-4 text-slate-400 whitespace-nowrap">
-                        {new Date(b.created_at).toLocaleString('ja-JP')}
+                      <td className="py-3 px-4 whitespace-nowrap">
+                        <div className="font-bold text-slate-900 text-[11px]">
+                          実施: {formatLessonSlotJst(b.slot_start_time, b.slot_end_time)}
+                        </div>
+                        <div className="text-[10px] text-slate-400 mt-0.5">
+                          申込: {new Date(b.created_at).toLocaleString('ja-JP', { timeZone: 'Asia/Tokyo' })}
+                        </div>
                       </td>
                       <td className="py-3 px-4 whitespace-nowrap">
                         <div className="flex flex-wrap items-center gap-1.5">
@@ -1300,59 +1477,89 @@ export default function KcnAdminDashboardClient() {
                   >
                     <div className="flex flex-col sm:flex-row items-start gap-4">
                       <div className="flex flex-wrap items-start gap-3 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setPreviewApplication(app)}
-                          className="group relative text-left cursor-pointer"
-                          title="クリックで拡大表示"
-                        >
-                          <span className="block text-[10px] font-bold text-slate-500 mb-1">
-                            公開顔写真
-                          </span>
-                          {app.avatar_url ? (
-                            <div className="relative">
-                              <img
-                                src={app.avatar_url}
-                                alt="公開顔写真"
-                                className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border border-slate-200 group-hover:border-[#3E8E84] transition-colors"
-                              />
-                              <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
-                                <ZoomIn className="w-3.5 h-3.5" />
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
-                              顔写真なし
-                            </div>
-                          )}
-                        </button>
+                        {(() => {
+                          const cached = photoCache[app.id];
+                          const avatarSrc = cached?.avatar_url || app.avatar_url;
+                          const selfieSrc =
+                            cached?.compliance_selfie_path ||
+                            app.compliance_selfie_path;
+                          const avatarExists = hasAvatarPhoto(app);
+                          const selfieExists = hasSelfiePhoto(app);
 
-                        <button
-                          type="button"
-                          onClick={() => setPreviewApplication(app)}
-                          className="group relative text-left cursor-pointer"
-                          title="クリックで拡大表示"
-                        >
-                          <span className="block text-[10px] font-bold text-amber-700 mb-1">
-                            カメラ撮影（本人確認）
-                          </span>
-                          {app.compliance_selfie_path ? (
-                            <div className="relative">
-                              <img
-                                src={app.compliance_selfie_path}
-                                alt="本人確認撮影"
-                                className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-2 border-amber-300 group-hover:border-[#E3644F] transition-colors"
-                              />
-                              <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
-                                <ZoomIn className="w-3.5 h-3.5" />
-                              </span>
-                            </div>
-                          ) : (
-                            <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
-                              撮影なし
-                            </div>
-                          )}
-                        </button>
+                          return (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() => openPreviewModal(app)}
+                                className="group relative text-left cursor-pointer"
+                                title="クリックで拡大表示"
+                              >
+                                <span className="block text-[10px] font-bold text-slate-500 mb-1">
+                                  公開顔写真
+                                </span>
+                                {avatarSrc ? (
+                                  <div className="relative">
+                                    <img
+                                      src={avatarSrc}
+                                      alt="公開顔写真"
+                                      className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border border-slate-200 group-hover:border-[#3E8E84] transition-colors"
+                                    />
+                                    <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
+                                      <ZoomIn className="w-3.5 h-3.5" />
+                                    </span>
+                                  </div>
+                                ) : avatarExists ? (
+                                  <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-emerald-50 border border-emerald-200 group-hover:border-[#3E8E84] flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-emerald-800 px-2 text-center transition-colors">
+                                    <ZoomIn className="w-5 h-5 text-[#3E8E84]" />
+                                    <span>顔写真提出済</span>
+                                    <span className="text-[10px] font-normal text-emerald-700">
+                                      タップで表示
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
+                                    顔写真なし
+                                  </div>
+                                )}
+                              </button>
+
+                              <button
+                                type="button"
+                                onClick={() => openPreviewModal(app)}
+                                className="group relative text-left cursor-pointer"
+                                title="クリックで拡大表示"
+                              >
+                                <span className="block text-[10px] font-bold text-amber-700 mb-1">
+                                  カメラ撮影（本人確認）
+                                </span>
+                                {selfieSrc ? (
+                                  <div className="relative">
+                                    <img
+                                      src={selfieSrc}
+                                      alt="本人確認撮影"
+                                      className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl object-cover border-2 border-amber-300 group-hover:border-[#E3644F] transition-colors"
+                                    />
+                                    <span className="absolute bottom-1.5 right-1.5 w-6 h-6 rounded-full bg-slate-900/75 text-white flex items-center justify-center">
+                                      <ZoomIn className="w-3.5 h-3.5" />
+                                    </span>
+                                  </div>
+                                ) : selfieExists ? (
+                                  <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-amber-50 border-2 border-amber-300 group-hover:border-[#E3644F] flex flex-col items-center justify-center gap-1 text-[11px] font-bold text-amber-900 px-2 text-center transition-colors">
+                                    <ZoomIn className="w-5 h-5 text-amber-700" />
+                                    <span>カメラ撮影済</span>
+                                    <span className="text-[10px] font-normal text-amber-800">
+                                      タップで比較
+                                    </span>
+                                  </div>
+                                ) : (
+                                  <div className="w-28 h-28 sm:w-32 sm:h-32 rounded-2xl bg-slate-100 flex items-center justify-center text-[11px] text-slate-400">
+                                    撮影なし
+                                  </div>
+                                )}
+                              </button>
+                            </>
+                          );
+                        })()}
                       </div>
 
                       <div className="space-y-1">
@@ -1417,12 +1624,27 @@ export default function KcnAdminDashboardClient() {
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
                       <button
                         type="button"
-                        onClick={() => setPreviewApplication(app)}
+                        onClick={() => openPreviewModal(app)}
                         className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
                       >
                         <ZoomIn className="w-3.5 h-3.5" />
                         <span>写真を拡大比較</span>
                       </button>
+                      {app.status === 'awaiting_photos' && (
+                        <button
+                          type="button"
+                          disabled={reissuingPhotoAppId === app.id}
+                          onClick={() => handleReissuePhotoToken(app)}
+                          className="h-9 px-3.5 rounded-full bg-sky-600 hover:bg-sky-700 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                        >
+                          {reissuingPhotoAppId === app.id ? (
+                            <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                          ) : (
+                            <RefreshCw className="w-3.5 h-3.5" />
+                          )}
+                          <span>写真リンク再発行・送信</span>
+                        </button>
+                      )}
                       <button
                         type="button"
                         disabled={isBusy || !canApproveApplication(app)}
@@ -1475,6 +1697,8 @@ export default function KcnAdminDashboardClient() {
                 const connectStatus = getCoachConnectStatus(c);
                 const connectBadge = CONNECT_BADGE[connectStatus];
                 const isManualCoach = !c.stripe_account_id;
+                const isPublished = c.review_status === 'approved';
+                const isToggling = togglingCoachId === c.id;
 
                 return (
                   <div
@@ -1483,9 +1707,15 @@ export default function KcnAdminDashboardClient() {
                   >
                     <div className="space-y-1">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200">
-                          公開中
-                        </span>
+                        {isPublished ? (
+                          <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold bg-emerald-50 text-emerald-700 border-emerald-200">
+                            公開中
+                          </span>
+                        ) : (
+                          <span className="px-2 py-0.5 rounded-full border text-[10px] font-bold bg-rose-50 text-rose-700 border-rose-200">
+                            公開一時停止中
+                          </span>
+                        )}
                         <span
                           className={`px-2 py-0.5 rounded-full border text-[10px] font-bold ${connectBadge.className}`}
                         >
@@ -1530,14 +1760,35 @@ export default function KcnAdminDashboardClient() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 shrink-0">
-                      <Link
-                        href={`/coaches/${c.id}`}
-                        target="_blank"
-                        className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                      <button
+                        type="button"
+                        disabled={isToggling}
+                        onClick={() => handleToggleCoachPublish(c)}
+                        className={`h-9 px-3.5 rounded-full text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 ${
+                          isPublished
+                            ? 'bg-white border border-rose-200 hover:bg-rose-50 text-rose-600'
+                            : 'bg-[#3E8E84] hover:bg-[#32756d] text-white'
+                        }`}
                       >
-                        <ExternalLink className="w-3.5 h-3.5" />
-                        <span>公開プロフィールを見る</span>
-                      </Link>
+                        {isToggling ? (
+                          <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                        ) : isPublished ? (
+                          <XCircle className="w-3.5 h-3.5" />
+                        ) : (
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                        )}
+                        <span>{isPublished ? '公開を一時停止' : '公開を再開する'}</span>
+                      </button>
+                      {isPublished && connectStatus === 'active' && (
+                        <Link
+                          href={`/coaches/${c.id}`}
+                          target="_blank"
+                          className="h-9 px-3.5 rounded-full bg-white border border-slate-200 hover:border-slate-400 text-slate-700 text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>公開プロフィールを見る</span>
+                        </Link>
+                      )}
                     </div>
                   </div>
                 );
@@ -1658,6 +1909,18 @@ export default function KcnAdminDashboardClient() {
                     </div>
 
                     <div className="flex flex-wrap items-center gap-2 pt-1">
+                      {(rep.booking_id || rep.related_booking_id) && (
+                        <Link
+                          href={`/chat?room=${encodeURIComponent(
+                            (rep.booking_id || rep.related_booking_id)!
+                          )}`}
+                          target="_blank"
+                          className="h-8 px-3.5 rounded-full bg-white border border-slate-300 hover:border-[#3E8E84] text-slate-700 hover:text-[#3E8E84] text-[11px] font-bold inline-flex items-center gap-1"
+                        >
+                          <ExternalLink className="w-3.5 h-3.5" />
+                          <span>該当チャットを確認</span>
+                        </Link>
+                      )}
                       {rep.status === 'open' && (
                         <button
                           type="button"
@@ -1968,41 +2231,63 @@ export default function KcnAdminDashboardClient() {
                 )}
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-slate-700">
-                    1. 公開プロフィール用 顔写真
-                  </div>
-                  {previewApplication.avatar_url ? (
-                    <img
-                      src={previewApplication.avatar_url}
-                      alt="公開プロフィール顔写真（拡大）"
-                      className="w-full max-h-[50vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
-                    />
-                  ) : (
-                    <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
-                      画像なし
-                    </div>
-                  )}
-                </div>
+              {(() => {
+                const cachedPhotos = photoCache[previewApplication.id];
+                const modalAvatarUrl =
+                  cachedPhotos?.avatar_url || previewApplication.avatar_url;
+                const modalSelfieUrl =
+                  cachedPhotos?.compliance_selfie_path ||
+                  previewApplication.compliance_selfie_path;
+                const isLoadingPhotos = loadingPhotoId === previewApplication.id;
 
-                <div className="space-y-2">
-                  <div className="text-xs font-bold text-amber-700">
-                    2. 登録時リアルタイム撮影（本人確認用）
-                  </div>
-                  {previewApplication.compliance_selfie_path ? (
-                    <img
-                      src={previewApplication.compliance_selfie_path}
-                      alt="登録時カメラ撮影（拡大）"
-                      className="w-full max-h-[50vh] object-contain rounded-2xl border-2 border-amber-300 bg-slate-50"
-                    />
-                  ) : (
-                    <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
-                      撮影画像なし
+                return (
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-slate-700">
+                        1. 公開プロフィール用 顔写真
+                      </div>
+                      {isLoadingPhotos ? (
+                        <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>写真を読み込み中...</span>
+                        </div>
+                      ) : modalAvatarUrl ? (
+                        <img
+                          src={modalAvatarUrl}
+                          alt="公開プロフィール顔写真（拡大）"
+                          className="w-full max-h-[50vh] object-contain rounded-2xl border border-slate-200 bg-slate-50"
+                        />
+                      ) : (
+                        <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
+                          画像なし
+                        </div>
+                      )}
                     </div>
-                  )}
-                </div>
-              </div>
+
+                    <div className="space-y-2">
+                      <div className="text-xs font-bold text-amber-700">
+                        2. 登録時リアルタイム撮影（本人確認用）
+                      </div>
+                      {isLoadingPhotos ? (
+                        <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
+                          <Loader2 className="w-4 h-4 animate-spin" />
+                          <span>写真を読み込み中...</span>
+                        </div>
+                      ) : modalSelfieUrl ? (
+                        <img
+                          src={modalSelfieUrl}
+                          alt="登録時カメラ撮影（拡大）"
+                          className="w-full max-h-[50vh] object-contain rounded-2xl border-2 border-amber-300 bg-slate-50"
+                        />
+                      ) : (
+                        <div className="h-64 rounded-2xl bg-slate-100 flex items-center justify-center text-xs text-slate-400">
+                          撮影画像なし
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
 
             <div className="px-5 py-4 border-t border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3 shrink-0">
@@ -2118,10 +2403,7 @@ export default function KcnAdminDashboardClient() {
                   {!previewApplication && (
                     <button
                       type="button"
-                      onClick={() => {
-                        setPreviewApplication(confirmAction.application);
-                        setPreviewOnTop(true);
-                      }}
+                      onClick={() => openPreviewModal(confirmAction.application, true)}
                       className="text-xs font-bold text-[#3E8E84] hover:underline inline-flex items-center gap-1 cursor-pointer"
                     >
                       <ZoomIn className="w-3.5 h-3.5" />

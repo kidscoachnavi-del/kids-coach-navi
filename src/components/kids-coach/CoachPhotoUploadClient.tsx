@@ -311,15 +311,24 @@ export default function CoachPhotoUploadClient({ token }: CoachPhotoUploadClient
                   セキュリティ保護のため、写真提出用リンクには有効期限が設定されています。
                   {tokenInfo.purpose === 'qr_handoff'
                     ? 'PCの申請画面からQRコードを再発行してください。'
-                    : 'お手数ですが運営事務局までお問い合わせいただくか、コーチ申請ページから再度お手続きください。'}
+                    : '写真提出リンクを再発行いたしますので、申請番号を添えてお問い合わせ窓口より運営事務局へご連絡ください。'}
                 </p>
               </div>
-              <Link
-                href="/coach/onboarding"
-                className="inline-flex h-10 px-5 rounded-full bg-[#2C2B29] text-white text-xs font-bold items-center justify-center"
-              >
-                コーチ申請ページへ戻る
-              </Link>
+              {tokenInfo.purpose === 'qr_handoff' ? (
+                <Link
+                  href="/coach/onboarding"
+                  className="inline-flex h-10 px-5 rounded-full bg-[#2C2B29] text-white text-xs font-bold items-center justify-center"
+                >
+                  コーチ申請ページへ戻る
+                </Link>
+              ) : (
+                <Link
+                  href="/contact"
+                  className="inline-flex h-10 px-5 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold items-center justify-center transition-colors"
+                >
+                  お問い合わせ窓口でリンク再発行を依頼する
+                </Link>
+              )}
             </div>
           ) : (
             <form onSubmit={handleSubmitPhotos} className="space-y-4 text-xs">
