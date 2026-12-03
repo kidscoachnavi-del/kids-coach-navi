@@ -1,36 +1,51 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader } from '@/components/ui/card';
 import Link from 'next/link';
-import { AlertCircle, ArrowLeft } from 'lucide-react';
+import { AlertCircle, ArrowLeft, Mail } from 'lucide-react';
 
 export default function AuthCodeErrorPage() {
     return (
-        <div className="min-h-screen bg-gradient-to-b from-blue-50 to-white flex items-center justify-center p-4">
-            <Card className="w-full max-w-md shadow-2xl border-none rounded-[2.5rem] overflow-hidden bg-white/80 backdrop-blur-md text-center p-8">
-                <CardHeader className="space-y-6 pt-6">
-                    <div className="w-20 h-20 bg-red-100 rounded-full flex items-center justify-center mx-auto border-4 border-white shadow-lg">
-                        <AlertCircle className="h-10 w-10 text-red-600" />
+        <div className="min-h-screen bg-[#FDFBF7] flex items-center justify-center p-4 font-sans text-[#2C2B29]">
+            <Card className="w-full max-w-md shadow-sm border border-[#EADBCC] rounded-3xl overflow-hidden bg-white text-center p-6 sm:p-8">
+                <CardHeader className="space-y-4 pt-4">
+                    <div className="w-16 h-16 bg-rose-50 rounded-full flex items-center justify-center mx-auto border border-rose-200">
+                        <AlertCircle className="h-8 w-8 text-[#E3644F]" />
                     </div>
                     <div className="space-y-2">
-                        <h1 className="text-2xl font-black text-blue-900 tracking-tight">認証に失敗しました</h1>
-                        <CardDescription className="text-blue-400 font-medium leading-relaxed">
-                            リンクの有効期限が切れているか、既に無効になっている可能性があります。
+                        <h1 className="font-heading text-xl font-bold text-[#2C2B29] tracking-tight">
+                            認証リンクの有効期限切れ・無効
+                        </h1>
+                        <CardDescription className="text-[#5E5B54] text-xs sm:text-sm leading-relaxed">
+                            メールリンクまたはパスワード再設定リンクの有効期限が切れているか、別ブラウザ・端末で開かれたため認証を完了できませんでした。
                         </CardDescription>
                     </div>
                 </CardHeader>
-                <CardContent className="space-y-6 pb-10">
-                    <p className="text-sm text-blue-800 bg-blue-50 p-4 rounded-2xl">
-                        お手数ですが、再度パスワード再設定画面からリンクを発行してください。
+                <CardContent className="space-y-5 pb-6">
+                    <p className="text-xs text-[#5E5B54] bg-[#FDFBF7] border border-[#EADBCC] p-4 rounded-2xl leading-relaxed text-left">
+                        お手数ですが、ログイン画面の「メールリンク」タブまたはパスワード再設定画面から、同じ端末・ブラウザで再度リンクを発行してお試しください。
                     </p>
-                    <div className="space-y-3">
-                        <Button asChild className="w-full bg-blue-600 hover:bg-blue-700 text-white font-black h-14 rounded-2xl text-lg shadow-lg shadow-blue-200 active:scale-[0.98] transition-all">
-                            <Link href="/forgot-password">
-                                パスワード再設定画面へ
+                    <div className="space-y-2.5">
+                        <Button
+                            asChild
+                            className="w-full bg-[#3E8E84] hover:bg-[#32756d] text-white font-bold h-12 rounded-xl text-sm shadow-xs"
+                        >
+                            <Link href="/login">
+                                <Mail className="mr-2 h-4 w-4" />
+                                ログイン画面でメールリンクを再送信
                             </Link>
                         </Button>
-                        <Button asChild variant="link" className="w-full text-blue-400 hover:text-blue-600 font-bold">
-                            <Link href="/login">
-                                <ArrowLeft className="mr-2 h-4 w-4" /> ログイン画面に戻る
+                        <Button
+                            asChild
+                            variant="outline"
+                            className="w-full border-[#EADBCC] text-[#2C2B29] hover:bg-[#FDFBF7] font-bold h-11 rounded-xl text-xs"
+                        >
+                            <Link href="/forgot-password">
+                                パスワード設定・再設定画面へ
+                            </Link>
+                        </Button>
+                        <Button asChild variant="link" className="w-full text-[#5E5B54] hover:text-[#2C2B29] text-xs font-bold">
+                            <Link href="/">
+                                <ArrowLeft className="mr-1.5 h-3.5 w-3.5" /> トップページへ戻る
                             </Link>
                         </Button>
                     </div>

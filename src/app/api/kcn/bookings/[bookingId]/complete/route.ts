@@ -115,7 +115,6 @@ export async function PATCH(
 
   try {
     const { bookingId } = await context.params;
-    const { parentId } = (await req.json().catch(() => ({}))) as { parentId?: string };
 
     const supabaseAuth = await createClient();
     const {
@@ -151,7 +150,8 @@ export async function PATCH(
       user.email?.toLowerCase() === 'info@swim-partners.com' ||
       kcnUser?.role === 'admin';
 
-    if (!isAdmin && booking.parent_id !== user.id && (!parentId || booking.parent_id !== parentId)) {
+    // リクエストボディ由来の parentId は信用せず、認証済みユーザーIDとの一致のみで厳格に認可する
+    if (!isAdmin && booking.parent_id !== user.id) {
       return NextResponse.json(
         { error: '保護者本人または管理者のみ確認できます。' },
         { status: 403 }
@@ -173,18 +173,40 @@ export async function PATCH(
       );
     }
 
-    const { error: updateError } = await admin
+    // 原子的CAS遷移（completion_reported -> completed）で同時リクエストによる重複処理を防止
+    const { data: updatedRows, error: updateError } = await admin
       .from('kcn_bookings')
       .update({
         status: 'completed',
         completed_at: new Date().toISOString(),
       })
-      .eq('id', bookingId);
+      .eq('id', bookingId)
+      .eq('status', 'completion_reported')
+      .select('id');
 
     if (updateError) {
       return NextResponse.json(
         { error: '報酬確定の更新に失敗しました。' },
         { status: 500 }
+      );
+    }
+
+    if (!updatedRows || updatedRows.length === 0) {
+      const { data: latestBooking } = await admin
+        .from('kcn_bookings')
+        .select('status, stripe_transfer_id')
+        .eq('id', bookingId)
+        .maybeSingle();
+      if (latestBooking?.status === 'completed') {
+        return NextResponse.json({
+          success: true,
+          status: 'completed',
+          stripeTransferId: latestBooking.stripe_transfer_id || null,
+        });
+      }
+      return NextResponse.json(
+        { error: '予約状態が変更されたため確定できませんでした。' },
+        { status: 409 }
       );
     }
 

@@ -39,13 +39,67 @@ interface LiveSlotData {
   } | null;
 }
 
+const SLOT_UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * ISO日時文字列を日本時間（Asia/Tokyo）の YYYY-MM-DD / HH:mm へ変換する
+ */
+function formatSlotJstDateTime(startIso: string, endIso: string): {
+  datePart: string;
+  timePart: string;
+} {
+  const startDate = new Date(startIso);
+  const endDate = new Date(endIso);
+
+  if (Number.isNaN(startDate.getTime()) || Number.isNaN(endDate.getTime())) {
+    return {
+      datePart: startIso.slice(0, 10),
+      timePart: `${startIso.slice(11, 16)} - ${endIso.slice(11, 16)}`,
+    };
+  }
+
+  const datePart = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Tokyo',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+  }).format(startDate);
+
+  const timeFormatter = new Intl.DateTimeFormat('ja-JP', {
+    timeZone: 'Asia/Tokyo',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
+
+  return {
+    datePart,
+    timePart: `${timeFormatter.format(startDate)} - ${timeFormatter.format(endDate)}`,
+  };
+}
+
 export default function CheckoutPage() {
   const params = useParams();
   const slotId = params?.slotId as string;
+  const isValidSlotId = Boolean(slotId && SLOT_UUID_REGEX.test(slotId));
 
-  const [liveSlotData, setLiveSlotData] = useState<LiveSlotData | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-  const [isNotFound, setIsNotFound] = useState(false);
+  const [slotFetchState, setSlotFetchState] = useState<{
+    slotId: string;
+    slot: LiveSlotData | null;
+    unavailableMessage: string | null;
+  } | null>(null);
+
+  const isLoading = isValidSlotId && slotFetchState?.slotId !== slotId;
+  const liveSlotData =
+    isValidSlotId && slotFetchState?.slotId === slotId
+      ? slotFetchState.slot
+      : null;
+  const unavailableMessage =
+    isValidSlotId && slotFetchState?.slotId === slotId
+      ? slotFetchState.unavailableMessage
+      : null;
+  const isNotFound = !isLoading && (!liveSlotData || !liveSlotData.service || !liveSlotData.coach);
 
   // フォーム状態
   const [parentName, setParentName] = useState('');
@@ -62,56 +116,51 @@ export default function CheckoutPage() {
   const [paymentError, setPaymentError] = useState<string | null>(null);
   const [paymentRequiresLogin, setPaymentRequiresLogin] = useState(false);
 
-  // 初回マウント時に実DBスロットを読み込む
+  // 初回マウント時に実DBスロットを読み込む（同期 setState を避け Lint 準拠）
   useEffect(() => {
-    let cancelled = false;
-
-    if (
-      !slotId ||
-      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(slotId)
-    ) {
-      setLiveSlotData(null);
-      setIsNotFound(true);
-      setIsLoading(false);
+    if (!isValidSlotId) {
       return;
     }
 
-    setIsLoading(true);
-    setIsNotFound(false);
+    let cancelled = false;
 
     fetch(`/api/kcn/slots/${slotId}`)
-      .then((res) => {
+      .then(async (res) => {
+        const data = await res.json().catch(() => ({}));
         if (!res.ok) {
-          throw new Error('slot fetch failed');
+          return {
+            slot: null,
+            unavailableMessage:
+              typeof data?.error === 'string' ? data.error : null,
+          };
         }
-        return res.json();
-      })
-      .then((data) => {
-        if (cancelled) return;
         const fetched = data?.slot as LiveSlotData | null | undefined;
         if (!fetched || !fetched.service || !fetched.coach) {
-          setLiveSlotData(null);
-          setIsNotFound(true);
-        } else {
-          setLiveSlotData(fetched);
-          setIsNotFound(false);
+          return { slot: null, unavailableMessage: null };
         }
+        return { slot: fetched, unavailableMessage: null };
+      })
+      .then((result) => {
+        if (cancelled) return;
+        setSlotFetchState({
+          slotId,
+          slot: result.slot,
+          unavailableMessage: result.unavailableMessage,
+        });
       })
       .catch(() => {
         if (cancelled) return;
-        setLiveSlotData(null);
-        setIsNotFound(true);
-      })
-      .finally(() => {
-        if (!cancelled) {
-          setIsLoading(false);
-        }
+        setSlotFetchState({
+          slotId,
+          slot: null,
+          unavailableMessage: null,
+        });
       });
 
     return () => {
       cancelled = true;
     };
-  }, [slotId]);
+  }, [slotId, isValidSlotId]);
 
   /** Stripe Checkout 実API決済遷移 */
   const handlePay = async (e: React.FormEvent) => {
@@ -195,7 +244,8 @@ export default function CheckoutPage() {
                 ご指定の予約枠が見つかりませんでした
               </h1>
               <p className="text-xs sm:text-sm text-[#5E5B54] leading-relaxed">
-                URLが正しくないか、この予約枠はすでに受付終了または削除された可能性があります。
+                {unavailableMessage ||
+                  'URLが正しくないか、この予約枠はすでに受付終了または削除された可能性があります。'}
                 <br className="hidden sm:inline" />
                 コーチ一覧から最新の空き枠をお選びください。
               </p>
@@ -227,8 +277,7 @@ export default function CheckoutPage() {
   const coach = liveSlotData.coach;
   const totalAmount = service.price;
 
-  const datePart = slot.start_time.slice(0, 10);
-  const timePart = `${slot.start_time.slice(11, 16)} - ${slot.end_time.slice(11, 16)}`;
+  const { datePart, timePart } = formatSlotJstDateTime(slot.start_time, slot.end_time);
 
   return (
     <div className="min-h-screen bg-[#FDFBF7] text-[#2C2B29] flex flex-col font-sans">

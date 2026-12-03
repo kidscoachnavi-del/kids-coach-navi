@@ -32,17 +32,27 @@ export function sanitizeRedirectPath(
 
 /**
  * アプリのオリジン URL を環境変数・リクエストヘッダから安全に解決する
+ * - 本番環境では環境変数（NEXT_PUBLIC_APP_URL / NEXT_PUBLIC_SITE_URL）を最優先し、
+ *   Origin / Host ヘッダ改ざんによるリンクハイジャックを防止する
  */
 export function resolveAppOrigin(
   headerOrigin?: string | null,
   env?: { NEXT_PUBLIC_APP_URL?: string; NEXT_PUBLIC_SITE_URL?: string }
 ): string {
-  const candidates = [
-    headerOrigin,
-    env?.NEXT_PUBLIC_APP_URL,
-    env?.NEXT_PUBLIC_SITE_URL,
-    'https://kids-coach-navi.com',
-  ];
+  const isProduction = process.env.NODE_ENV === 'production';
+  const candidates = isProduction
+    ? [
+        env?.NEXT_PUBLIC_APP_URL,
+        env?.NEXT_PUBLIC_SITE_URL,
+        headerOrigin,
+        'https://kids-coach-navi.com',
+      ]
+    : [
+        headerOrigin,
+        env?.NEXT_PUBLIC_APP_URL,
+        env?.NEXT_PUBLIC_SITE_URL,
+        'https://kids-coach-navi.com',
+      ];
 
   for (const candidate of candidates) {
     if (typeof candidate !== 'string') continue;
@@ -53,6 +63,68 @@ export function resolveAppOrigin(
   }
 
   return 'https://kids-coach-navi.com';
+}
+
+interface RateLimitBucket {
+  count: number;
+  resetAt: number;
+}
+
+const rateLimitStore = new Map<string, RateLimitBucket>();
+
+/**
+ * リクエストヘッダからクライアントIPアドレスを抽出する（レート制限キー用）
+ */
+export function extractClientIp(headers: {
+  get(name: string): string | null;
+}): string {
+  const forwarded = headers.get('x-forwarded-for');
+  if (forwarded) {
+    const first = forwarded.split(',')[0]?.trim();
+    if (first) return first;
+  }
+  const realIp = headers.get('x-real-ip')?.trim();
+  if (realIp) return realIp;
+  return 'unknown';
+}
+
+/**
+ * 軽量なプロセス内スライディングウィンドウ型レート制限
+ * （同一インスタンス内でのバースト送信・悪用を緩和する）
+ */
+export function checkInMemoryRateLimit(params: {
+  key: string;
+  limit: number;
+  windowMs: number;
+  nowMs?: number;
+}): { allowed: boolean; retryAfterSec: number } {
+  const now = params.nowMs ?? Date.now();
+
+  // メモリ肥大防止のため、エントリ数が増えたら期限切れを掃除する
+  if (rateLimitStore.size > 2000) {
+    for (const [k, bucket] of rateLimitStore.entries()) {
+      if (bucket.resetAt <= now) {
+        rateLimitStore.delete(k);
+      }
+    }
+  }
+
+  const current = rateLimitStore.get(params.key);
+  if (!current || current.resetAt <= now) {
+    rateLimitStore.set(params.key, {
+      count: 1,
+      resetAt: now + params.windowMs,
+    });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+
+  if (current.count >= params.limit) {
+    const retryAfterSec = Math.max(1, Math.ceil((current.resetAt - now) / 1000));
+    return { allowed: false, retryAfterSec };
+  }
+
+  current.count += 1;
+  return { allowed: true, retryAfterSec: 0 };
 }
 
 export type CoachRegistrationIdentityResult =

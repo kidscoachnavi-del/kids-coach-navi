@@ -22,10 +22,13 @@ export async function createClient(isRememberMeParam?: boolean) {
                             cookieStore.set(name, value, finalOptions)
                         })
 
-                        // Store the preference in a cookie so middleware can respect it during refresh
+                        // ミドルウェアでのセッション更新時に参照できるよう属性強化して保存
                         cookieStore.set('sb-remember-me', isRememberMe ? 'true' : 'false', {
-                            maxAge: isRememberMe ? 60 * 60 * 24 * 30 : undefined, // 30 days or session
+                            maxAge: isRememberMe ? 60 * 60 * 24 * 30 : undefined, // 30日またはセッション限定
                             path: '/',
+                            httpOnly: true,
+                            sameSite: 'lax',
+                            secure: process.env.NODE_ENV === 'production',
                         })
                     } catch {
                         // The `setAll` method was called from a Server Component.
