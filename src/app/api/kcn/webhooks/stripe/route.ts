@@ -409,22 +409,35 @@ export async function POST(req: NextRequest) {
   try {
     if (event.type === 'checkout.session.expired') {
       const session = event.data.object as Stripe.Checkout.Session;
-      const bookingId = session.metadata?.kcn_booking_id;
+      const bookingId = session.metadata?.kcn_booking_id?.trim();
+      let cancelled = false;
+
       if (bookingId) {
-        const { error: expireErr } = await supabase
+        const { data: cancelledRows, error: expireErr } = await supabase
           .from('kcn_bookings')
           .update({ status: 'cancelled' })
           .eq('id', bookingId)
-          .eq('status', 'pending');
+          .eq('status', 'pending')
+          .select('id');
 
         if (expireErr) {
           console.error('[KCN Webhook] 期限切れ仮予約のキャンセル失敗:', {
             bookingId,
             error: expireErr.message,
           });
+          throw new Error(
+            `Expired booking cancellation failed: ${expireErr.message}`
+          );
         }
+
+        cancelled = Array.isArray(cancelledRows) && cancelledRows.length > 0;
       }
-      return NextResponse.json({ received: true, expiredHandled: Boolean(bookingId) });
+
+      return NextResponse.json({
+        received: true,
+        expiredHandled: Boolean(bookingId),
+        cancelled,
+      });
     }
 
     if (event.type === 'checkout.session.completed') {

@@ -10,6 +10,7 @@ const KCN_TEST_FILES = [
   'tests/coach-applications.test.ts',
   'tests/go-sns-redirect.test.ts',
   'tests/stripe-connect.test.ts',
+  'tests/stripe-webhook-expired.test.ts',
   'tests/act03b-security-and-booking.test.ts',
   'tests/act09a-legal-ux-utm.test.ts',
   'tests/act09b-safety-chat-lock.test.ts',
