@@ -17,6 +17,8 @@ const KCN_TEST_FILES = [
   'tests/act05-sns-w49-guardrails.test.ts',
   'tests/act05-sns-w50-guardrails.test.ts',
   'tests/kcn-funnel-tracking.test.ts',
+  'tests/for-gyms-pilot.test.ts',
+  'tests/seo-aio-p0.test.ts',
 ];
 
 function resolveLocalTsxBin(): string | null {

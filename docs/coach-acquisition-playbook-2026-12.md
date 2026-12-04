@@ -14,7 +14,7 @@
 - **対象種目**：水泳・かけっこ・体育対策の3領域のみ
 - **対象エリア**：東京都内6区（世田谷区・目黒区・港区・渋谷区・品川区・新宿区）※近隣2〜4区の複数区登録を推奨
 - **時間・料金・報酬**：1レッスン **60分固定**・¥5,000〜（コーチ自由設定）／コーチ報酬は売上の **75%**／Stripe Connect で完了報告後に送金作成・毎月10日口座自動振込
-- **安全・規約前提**：全年齢・全回で保護者立ち会い必須／公園・公共プール等の公共施設限定（自宅・密室・送迎禁止）／入場料はコーチ自己負担・保護者同行分は保護者負担（プランA）／コーチ自身の賠償責任保険加入有無を確認（未加入同意あり）／チャットはレッスン終了24時間後に自動ロック
+- **安全・規約前提**：全年齢・全回で保護者立ち会い必須／公園・公共プール等の公共施設限定（自宅・密室・送迎禁止）／コーチの施設入場料はレッスン料金に含まれます（保護者・お子さま分は保護者負担）／コーチ自身の賠償責任保険加入有無を確認（未加入同意あり）／チャットはレッスン終了24時間後に自動ロック
 - **呼称・禁止表現**：「**本人確認済みコーチ**」のみ使用。「認定コーチ」「認定プロ」は絶対に使用しない。LINE 誘導なし（すべて公式サイト `/coach-recruit` → `/coach/onboarding` 経由）。
 
 ---
@@ -34,7 +34,7 @@
 ・週末1コマ・副業OK（集客や予約決済・チャットはサイト内で完結）
 ・近隣2〜4区など複数区をご登録いただくと保護者の検索に見つかりやすくなります
 
-※水泳の出張指導にあたっては、事前にお近くで個人レッスン利用が可能な区民プール・民間プール等の規約をご確認のうえ、施設入場料はご自身負担（保護者・お子さま分は保護者負担）となります。また、安全管理のため全レッスン保護者立ち会い必須です。
+※水泳の出張指導にあたっては、事前にお近くで個人レッスン利用が可能な区民プール・民間プール等の規約をご確認のうえ、コーチの施設入場料はレッスン料金に含まれます（保護者・お子さま分は保護者負担）。また、安全管理のため全レッスン保護者立ち会い必須です。
 
 ぜひ以下の募集ページから詳細をご確認いただき、ご関心があればお申し込みください！
 https://kids-coach-navi.com/coach-recruit?utm_source=scout&utm_medium=dm&utm_campaign=dec2026_wave1
@@ -131,10 +131,11 @@ https://kids-coach-navi.com/coach-recruit?utm_source=scout&utm_medium=dm&utm_cam
   1. `https://kids-coach-navi.com/`
   2. `https://kids-coach-navi.com/coaches`
   3. `https://kids-coach-navi.com/coach-recruit`
-  4. `https://kids-coach-navi.com/sports/swimming`
-  5. `https://kids-coach-navi.com/sports/running`
-  6. `https://kids-coach-navi.com/sports/pe`
-  7. コーチが登録された主要エリアページ（例: `/sports/swimming/setagaya`, `/sports/running/setagaya` 等）
+  4. `https://kids-coach-navi.com/for-gyms`
+  5. `https://kids-coach-navi.com/sports/swimming`
+  6. `https://kids-coach-navi.com/sports/running`
+  7. `https://kids-coach-navi.com/sports/school-pe`
+  8. コーチが登録された主要エリアページ（例: `/sports/swimming/setagaya`, `/sports/running/setagaya` 等）
 - [ ] GSC サイトマップ画面で `https://kids-coach-navi.com/sitemap.xml` の最終読み込み日時・ステータス「成功」を確認。
 
 ---
