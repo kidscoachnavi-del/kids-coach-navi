@@ -337,6 +337,56 @@ export async function POST(req: NextRequest) {
       : 'awaiting_photos';
 
     // 1. kcn_users の取得または新規作成（既存ユーザーの名前・ロールは上書きしない）
+    // LINEログイン等で先にアカウント作成済みのログイン中コーチが後からメールアドレスを入力して申請した場合、
+    // 別UUIDを二重作成せずログイン中の既存ユーザーIDへメールアドレスと申請を紐付ける
+    if (!existingUser && authenticatedUserId) {
+      const matchedAuthByEmail = await findAuthUserByEmail(supabase, email);
+      if (matchedAuthByEmail && matchedAuthByEmail.id !== authenticatedUserId) {
+        const conflictCheck = evaluateCoachRegistrationIdentity({
+          authenticatedUserId,
+          existingUserId: matchedAuthByEmail.id,
+        });
+        if (!conflictCheck.allowed) {
+          return NextResponse.json(
+            {
+              error: conflictCheck.error,
+              requiresLogin: conflictCheck.requiresLogin,
+            },
+            { status: conflictCheck.status }
+          );
+        }
+      }
+
+      const { data: currentAuthKcnUser } = await supabase
+        .from('kcn_users')
+        .select('id, email, name, role')
+        .eq('id', authenticatedUserId)
+        .maybeSingle();
+
+      if (currentAuthKcnUser) {
+        if (!currentAuthKcnUser.email) {
+          await supabase
+            .from('kcn_users')
+            .update({ email })
+            .eq('id', authenticatedUserId);
+          await supabase.auth.admin
+            .updateUserById(authenticatedUserId, {
+              email,
+              email_confirm: true,
+            })
+            .catch((err) =>
+              console.warn(
+                '[KCN Coach Register] LINEユーザーのAuthメール更新警告:',
+                err
+              )
+            );
+          existingUser = { ...currentAuthKcnUser, email };
+        } else {
+          existingUser = currentAuthKcnUser;
+        }
+      }
+    }
+
     if (!existingUser) {
       let authUserId: string | null = null;
 

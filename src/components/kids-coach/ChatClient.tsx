@@ -403,6 +403,14 @@ export default function ChatClient({
           setSelectedRoomKey(rKey);
           setSelectedBookingByRoom((prev) => ({ ...prev, [rKey]: matchedBooking.id }));
           setMobileShowRoom(true);
+        } else {
+          const matchedRoomMeta = roomsMeta.find(
+            (r) => r.id === roomParam || r.roomKey === roomParam
+          );
+          if (matchedRoomMeta) {
+            setSelectedRoomKey(matchedRoomMeta.roomKey);
+            setMobileShowRoom(true);
+          }
         }
       }
 
@@ -417,7 +425,7 @@ export default function ChatClient({
     } catch {
       // ストレージ・URL処理不可環境は無視
     }
-  }, [initialAuthRequired, initialData, bookings, hasCoachRole, hasParentRole]);
+  }, [initialAuthRequired, initialData, bookings, roomsMeta, hasCoachRole, hasParentRole]);
 
   // タブ表示中の定期ポーリング（通常10秒間隔／決済確認待ち中は3秒間隔）
   const isWaitingPaymentWebhook = useMemo(() => {
