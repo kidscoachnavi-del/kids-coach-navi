@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import JsonLd from '@/components/kids-coach/JsonLd';
 import CoachRecruitCtaLink from '@/components/kids-coach/CoachRecruitCtaLink';
+import FunnelPageTracker from '@/components/kids-coach/FunnelPageTracker';
 import {
     ArrowRight,
     CalendarClock,
@@ -155,6 +156,7 @@ export default function CoachRecruitPage() {
     return (
         <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
             <JsonLd data={faqJsonLd} />
+            <FunnelPageTracker eventType="recruit_view" />
             {/* ヘッダー */}
             <header className="sticky top-0 z-20 border-b border-[#E6E1D8] bg-[#FAF8F5]/95 backdrop-blur-sm">
                 <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 px-4 sm:px-6 py-3.5">

@@ -1,20 +1,33 @@
-import { NextResponse, type NextRequest } from 'next/server';
-import {
-  buildSnsRedirectUrl,
-  SNS_GO_DESTINATION_ENV,
-} from '@/lib/sns-redirect';
+import { after, NextResponse, type NextRequest } from 'next/server';
+import { handleGoSnsRedirectRequest } from '@/lib/kcn-funnel';
+import { SNS_GO_DESTINATION_ENV } from '@/lib/sns-redirect';
 
+export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 /**
  * SNSプロフィールリンク用の計測リダイレクトエンドポイント (/go/sns)
- * 環境変数 SNS_GO_DESTINATION の向き先へ UTM パラメータを付与して 302 リダイレクトする。
+ * 環境変数 SNS_GO_DESTINATION の向き先へ UTM パラメータを付与して 302 リダイレクトし、
+ * レスポンス後に fail-open で go_sns_click イベントを記録する。
  */
 export function GET(request: NextRequest) {
-  const targetUrl = buildSnsRedirectUrl({
-    requestUrl: request.nextUrl,
-    destination: process.env[SNS_GO_DESTINATION_ENV],
-  });
+  const targetUrl = handleGoSnsRedirectRequest(
+    {
+      requestUrl: request.nextUrl,
+      destination: process.env[SNS_GO_DESTINATION_ENV],
+      userAgent: request.headers.get('user-agent'),
+      referer: request.headers.get('referer'),
+    },
+    {
+      schedule: (task) => {
+        try {
+          after(task);
+        } catch {
+          void task();
+        }
+      },
+    }
+  );
 
   const response = NextResponse.redirect(targetUrl, { status: 302 });
   response.headers.set(
