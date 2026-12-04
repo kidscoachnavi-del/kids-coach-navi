@@ -4,19 +4,34 @@ import React, { useState, useRef, useEffect } from 'react';
 import Link from 'next/link';
 import { Send, CheckCircle2, Loader2, HelpCircle, ShieldCheck, ChevronDown, Check } from 'lucide-react';
 
+export const GYM_LISTING_CATEGORY = 'ジム・教室・スタジオの掲載について';
+
 const INQUIRY_CATEGORIES = [
   'レッスン・予約に関するご質問',
   'キャンセル・返金・振替について',
+  GYM_LISTING_CATEGORY,
   'その他のお問い合わせ',
 ] as const;
+
+interface ContactFormClientProps {
+  /** クエリ等から指定された初期お問い合わせ種別 */
+  initialCategory?: string;
+}
 
 /**
  * キッズコーチナビ お問い合わせフォーム（クライアントコンポーネント）
  */
-export default function ContactFormClient() {
+export default function ContactFormClient({ initialCategory }: ContactFormClientProps) {
+  const resolvedInitialCategory =
+    initialCategory &&
+    (INQUIRY_CATEGORIES as readonly string[]).includes(initialCategory)
+      ? initialCategory
+      : INQUIRY_CATEGORIES[0];
+
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
-  const [category, setCategory] = useState<string>(INQUIRY_CATEGORIES[0]);
+  const [category, setCategory] = useState<string>(resolvedInitialCategory);
+  const isGymListing = category === GYM_LISTING_CATEGORY;
   const [isCategoryOpen, setIsCategoryOpen] = useState(false);
   const categoryRef = useRef<HTMLDivElement | null>(null);
   const [message, setMessage] = useState('');
@@ -126,13 +141,16 @@ export default function ContactFormClient() {
 
       <div>
         <label htmlFor="contact-name" className="block font-bold text-[#2C2B29] mb-1.5 text-xs">
-          お名前（保護者様等） <span className="text-[#E3644F]">*</span>
+          {isGymListing ? 'ご担当者様名（施設・法人名）' : 'お名前（保護者様等）'}{' '}
+          <span className="text-[#E3644F]">*</span>
         </label>
         <input
           id="contact-name"
           type="text"
           required
-          placeholder="例: 山田 太郎"
+          placeholder={
+            isGymListing ? '例: 〇〇体操スタジオ 山田 太郎' : '例: 山田 太郎'
+          }
           value={name}
           onChange={(e) => setName(e.target.value)}
           className="w-full h-11 px-3.5 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] focus:outline-none focus:border-[#E3644F] focus:bg-white"
@@ -211,11 +229,25 @@ export default function ContactFormClient() {
         <label htmlFor="contact-message" className="block font-bold text-[#2C2B29] mb-1.5 text-xs">
           お問い合わせ内容 <span className="text-[#E3644F]">*</span>
         </label>
+        {isGymListing && (
+          <div className="mb-2 rounded-xl border border-[#3E8E84]/25 bg-[#3E8E84]/5 p-3 text-[11px] text-[#2C2B29] leading-relaxed space-y-1">
+            <p className="font-bold text-[#3E8E84]">
+              ジム・教室・スタジオ掲載のご相談メモ（わかる範囲でご記入ください）
+            </p>
+            <p className="text-[#5E5B54]">
+              ①施設名・エリア（区） ②対象種目（水泳・かけっこ・体育対策） ③希望メニュー（60分個別スポット枠／体験・少人数枠など） ④施設HPやInstagramのURL
+            </p>
+          </div>
+        )}
         <textarea
           id="contact-message"
           rows={5}
           required
-          placeholder="ご質問内容や確認したい事項をご記入ください。"
+          placeholder={
+            isGymListing
+              ? '施設名・エリア（区）・対象種目・ご希望の掲載メニュー・WebサイトURL等をご記入ください。'
+              : 'ご質問内容や確認したい事項をご記入ください。'
+          }
           value={message}
           onChange={(e) => setMessage(e.target.value)}
           className="w-full p-3.5 rounded-xl border border-[#EADBCC] bg-[#FDFBF7] text-xs font-bold text-[#2C2B29] leading-relaxed focus:outline-none focus:border-[#E3644F] focus:bg-white"

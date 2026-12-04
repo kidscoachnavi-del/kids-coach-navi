@@ -99,6 +99,9 @@ export default function KidsCoachFooter({
               <Link href="/coach-recruit" className="hover:text-[#F7D668] transition-colors">
                 コーチ募集・登録
               </Link>
+              <Link href="/for-gyms" className="hover:text-[#F7D668] transition-colors">
+                ジム・教室の掲載案内
+              </Link>
               <Link href="/chat" className="hover:text-[#F7D668] transition-colors">
                 チャット一覧
               </Link>

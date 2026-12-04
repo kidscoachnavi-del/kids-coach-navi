@@ -18,9 +18,9 @@ import {
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
 
 const PAGE_TITLE =
-    '水泳・かけっこ・体育のコーチ募集｜週末1コマから副業OK・報酬は売上の75% | キッズコーチナビ';
+    '水泳・かけっこ・体育対策のコーチ募集｜都内6区・1コマ60分から指導・報酬75% | キッズコーチナビ';
 const PAGE_DESCRIPTION =
-    'キッズコーチナビの初期パートナーコーチ募集。予約管理・事前決済・専用チャットをWebシステムでサポートし、事務手続きの負担を軽減します。レッスン料金は自分で設定（1コマ60分 ¥5,000〜）、報酬は売上の75%。週末1コマ・平日夜だけの副業も可能。対応は都内6区（世田谷・目黒・港・渋谷・品川・新宿）、種目は水泳・かけっこ・体育対策。本人確認と運営審査を経てプロフィールを公開します。登録・掲載は無料です。';
+    'キッズコーチナビの本人確認済みコーチ募集。水泳・かけっこ・体育対策の個人指導プラットフォームとして、予約管理・事前決済・専用チャットをWebで完結できます。レッスン料金は1コマ60分 ¥5,000〜で自由設定、報酬は売上の75%（毎月10日自動振込）。兼業・専業を問わず、体育教員・スクール講師・競技経験者が空き枠だけ公開可能。対応は都内6区（世田谷・目黒・港・渋谷・品川・新宿）、登録料・掲載料・月額費用は¥0です。';
 
 export const metadata: Metadata = {
     title: PAGE_TITLE,
@@ -60,7 +60,7 @@ const BENEFITS = [
         icon: CalendarClock,
         title: '週末1コマ・平日の隙間時間からOK',
         description:
-            'シフトの拘束はありません。本業や学業の合間、土日だけの副業など、ご自身のライフスタイルに合わせて活動できます。',
+            'シフトの拘束はありません。兼業・専業を問わず、本業や学業の合間、週末1コマからご自身の裁量で空き枠だけ公開して活動できます。',
     },
     {
         icon: Sparkles,
@@ -74,7 +74,7 @@ const TARGET_COACHES = [
     '現役・元スイミングスクール／体操教室のコーチ',
     '体育大学・教育学部の学生、教員志望の方',
     '水泳部・陸上部・体操部などの競技経験者',
-    '副業やフリーランスで子ども指導を始めたい方',
+    '兼業・専業・フリーランスで子どもへの個人指導を始めたい方',
 ];
 
 const ONBOARDING_STEPS = [
@@ -153,9 +153,73 @@ export default function CoachRecruitPage() {
         })),
     };
 
+    const breadcrumbJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'BreadcrumbList',
+        itemListElement: [
+            {
+                '@type': 'ListItem',
+                position: 1,
+                name: 'ホーム',
+                item: `${SITE_URL}/`,
+            },
+            {
+                '@type': 'ListItem',
+                position: 2,
+                name: '本人確認済みコーチ募集',
+                item: `${SITE_URL}/coach-recruit`,
+            },
+        ],
+    };
+
+    const webPageJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'WebPage',
+        '@id': `${SITE_URL}/coach-recruit`,
+        url: `${SITE_URL}/coach-recruit`,
+        name: PAGE_TITLE,
+        description: PAGE_DESCRIPTION,
+        inLanguage: 'ja',
+        isPartOf: {
+            '@type': 'WebSite',
+            name: 'キッズコーチナビ',
+            url: SITE_URL,
+        },
+        about: {
+            '@type': 'Service',
+            name: 'キッズコーチナビ 本人確認済みコーチ登録プラットフォーム',
+            serviceType: '子ども向け水泳・かけっこ・体育対策 出張個人指導マッチング',
+            provider: {
+                '@type': 'Organization',
+                name: 'SWIM PARTNERS',
+                url: SITE_URL,
+            },
+        },
+    };
+
+    const howToJsonLd = {
+        '@context': 'https://schema.org',
+        '@type': 'HowTo',
+        name: 'キッズコーチナビ 本人確認済みコーチ登録・公開の4ステップ',
+        description:
+            '情報登録・運営審査・Stripe Connect による本人確認と振込口座登録を経て、空き枠を公開するまでの手順です。登録料・掲載料・月額費用は¥0です。',
+        estimatedCost: {
+            '@type': 'MonetaryAmount',
+            currency: 'JPY',
+            value: '0',
+        },
+        step: ONBOARDING_STEPS.map((s) => ({
+            '@type': 'HowToStep',
+            position: Number(s.step),
+            name: s.title,
+            text: s.desc,
+            url: `${SITE_URL}/coach-recruit`,
+        })),
+    };
+
     return (
         <div className="min-h-screen bg-[#FAF8F5] text-[#1C1917]">
-            <JsonLd data={faqJsonLd} />
+            <JsonLd data={[faqJsonLd, breadcrumbJsonLd, webPageJsonLd, howToJsonLd]} />
             <FunnelPageTracker eventType="recruit_view" />
             {/* ヘッダー */}
             <header className="sticky top-0 z-20 border-b border-[#E6E1D8] bg-[#FAF8F5]/95 backdrop-blur-sm">
@@ -401,6 +465,15 @@ export default function CoachRecruitPage() {
                             <ArrowRight className="h-4 w-4 shrink-0" />
                         </CoachRecruitCtaLink>
                     </div>
+                    <p className="text-xs text-stone-500">
+                        子ども向け教室を開催するジム・スタジオ・法人様向けの掲載案内は
+                        <Link
+                            href="/for-gyms"
+                            className="font-bold text-[#0F766E] underline underline-offset-4 hover:text-[#0D9488] ml-1"
+                        >
+                            こちら
+                        </Link>
+                    </p>
                 </section>
             </main>
 

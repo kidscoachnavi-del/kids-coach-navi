@@ -3,7 +3,9 @@ import { Metadata } from 'next';
 import Link from 'next/link';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
-import ContactFormClient from '@/components/kids-coach/ContactFormClient';
+import ContactFormClient, {
+  GYM_LISTING_CATEGORY,
+} from '@/components/kids-coach/ContactFormClient';
 import { ArrowLeft } from 'lucide-react';
 
 const SITE_URL = process.env.NEXT_PUBLIC_APP_URL || 'https://kids-coach-navi.com';
@@ -17,7 +19,18 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ContactPage() {
+interface ContactPageProps {
+  searchParams: Promise<{ category?: string | string[] }>;
+}
+
+export default async function ContactPage({ searchParams }: ContactPageProps) {
+  const resolvedParams = await searchParams;
+  const rawCategory = Array.isArray(resolvedParams?.category)
+    ? resolvedParams.category[0]
+    : resolvedParams?.category;
+  const initialCategory =
+    rawCategory === 'gym_listing' ? GYM_LISTING_CATEGORY : undefined;
+
   return (
     <div className="min-h-screen bg-[#FDFBF7] text-[#2C2B29] flex flex-col font-sans">
       <KidsCoachNavbar />
@@ -52,7 +65,7 @@ export default function ContactPage() {
               </p>
             </header>
 
-            <ContactFormClient />
+            <ContactFormClient initialCategory={initialCategory} />
           </article>
         </div>
       </main>

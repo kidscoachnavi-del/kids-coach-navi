@@ -17,6 +17,7 @@ export default function robots(): MetadataRoute.Robots {
           '/sports/',
           '/coaches/',
           '/coach-recruit',
+          '/for-gyms',
           '/faq',
           '/terms',
           '/privacy',
