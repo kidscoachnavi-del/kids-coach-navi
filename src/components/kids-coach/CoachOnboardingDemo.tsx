@@ -24,6 +24,8 @@ import {
   persistUtmToSessionStorage,
   readUtmFromSessionStorage,
 } from '@/lib/kcn-utm';
+import type { OnboardingValidationFieldKey } from '@/lib/kcn-funnel';
+import { trackFunnelEventClient } from '@/lib/kcn-funnel-client';
 import {
   CheckCircle2,
   ArrowRight,
@@ -151,6 +153,66 @@ export default function CoachOnboardingDemo({
       utm_campaign: fromQuery.utm_campaign ?? stored.utm_campaign,
     });
   }, []);
+
+  // オンボーディング ステップ計測用 ref（1セッション1回ガード）
+  const inputStartedRef = useRef(false);
+  const photoReachedRef = useRef(false);
+  const photoSectionRef = useRef<HTMLDivElement>(null);
+  const lastInvalidTrackedAtRef = useRef(0);
+
+  const trackInputStartOnce = useCallback(() => {
+    if (inputStartedRef.current) return;
+    inputStartedRef.current = true;
+    trackFunnelEventClient({
+      eventType: 'onboarding_input_start',
+      utm: utmParams,
+      oncePerSession: true,
+    });
+  }, [utmParams]);
+
+  const trackPhotoReachedOnce = useCallback(() => {
+    if (photoReachedRef.current) return;
+    photoReachedRef.current = true;
+    trackFunnelEventClient({
+      eventType: 'onboarding_photo_reached',
+      utm: utmParams,
+      oncePerSession: true,
+    });
+  }, [utmParams]);
+
+  const trackValidationError = useCallback(
+    (fieldKey: OnboardingValidationFieldKey) => {
+      trackFunnelEventClient({
+        eventType: 'onboarding_validation_error',
+        utm: utmParams,
+        fieldKey,
+      });
+    },
+    [utmParams]
+  );
+
+  /** 写真セクション到達を IntersectionObserver で検知（1セッション1回） */
+  useEffect(() => {
+    if (isSubmitted || photoReachedRef.current || typeof window === 'undefined') {
+      return;
+    }
+    const target = photoSectionRef.current;
+    if (!target || typeof IntersectionObserver === 'undefined') {
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          trackPhotoReachedOnce();
+          observer.disconnect();
+        }
+      },
+      { threshold: 0.15 }
+    );
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, [isSubmitted, trackPhotoReachedOnce]);
 
   const coreAreas = AREA_LIST.filter((a) => CORE_AREA_SLUGS.includes(a.slug));
 
@@ -317,6 +379,8 @@ export default function CoachOnboardingDemo({
 
   /** PC→スマホ QRコード連携セッションの発行（フォーム入力中） */
   const handleIssueQrHandoff = async () => {
+    trackInputStartOnce();
+    trackPhotoReachedOnce();
     setHandoffError(null);
     setHandoffStatus('creating');
     setHandoffCompletedViaPhone(false);
@@ -460,6 +524,7 @@ export default function CoachOnboardingDemo({
     setter: React.Dispatch<React.SetStateAction<string[]>>,
     maxCount?: number
   ) => {
+    trackInputStartOnce();
     if (current.includes(item)) {
       setter(current.filter((v) => v !== item));
       return;
@@ -474,6 +539,8 @@ export default function CoachOnboardingDemo({
   const handleAvatarUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    trackInputStartOnce();
+    trackPhotoReachedOnce();
     setSubmitError(null);
     setIsCompressingAvatar(true);
     try {
@@ -488,6 +555,8 @@ export default function CoachOnboardingDemo({
 
   /** Webカメラを起動してリアルタイム撮影準備を行う */
   const handleStartCamera = async () => {
+    trackInputStartOnce();
+    trackPhotoReachedOnce();
     setCameraError(null);
     if (
       typeof navigator === 'undefined' ||
@@ -571,6 +640,7 @@ export default function CoachOnboardingDemo({
   );
 
   const toggleQualification = (qualification: string) => {
+    trackInputStartOnce();
     setSelectedQualifications((prev) => {
       if (prev.includes(qualification)) {
         if (qualification === QUALIFICATION_OTHER_OPTION) {
@@ -582,27 +652,95 @@ export default function CoachOnboardingDemo({
     });
   };
 
+  /** ブラウザ標準の HTML5 検証エラー発生時に対象項目キーを記録する */
+  const handleFormInvalid = (e: React.FormEvent<HTMLFormElement>) => {
+    const now = Date.now();
+    if (now - lastInvalidTrackedAtRef.current < 300) {
+      return;
+    }
+    lastInvalidTrackedAtRef.current = now;
+
+    const target = e.target as HTMLElement | null;
+    const fieldIdMap: Record<string, OnboardingValidationFieldKey> = {
+      'coach-name': 'display_name',
+      'coach-email': 'email',
+      'coach-title': 'title',
+      'coach-experience': 'coaching_experience_years',
+      'coach-terms': 'terms',
+    };
+    const fieldKey = target?.id ? fieldIdMap[target.id] : undefined;
+    if (fieldKey) {
+      trackFunnelEventClient({
+        eventType: 'onboarding_submit_attempt',
+        utm: utmParams,
+      });
+      trackValidationError(fieldKey);
+    }
+  };
+
   const submitApplication = async (mode: 'full' | 'split') => {
     if (isSubmitting) return;
-    if (mode === 'full' && !canSubmitFull) return;
-    if (mode === 'split' && !canSubmitSplit) return;
 
-    if (!displayName.trim() || !coachEmail.trim() || !title.trim()) {
+    trackFunnelEventClient({
+      eventType: 'onboarding_submit_attempt',
+      utm: utmParams,
+    });
+
+    if (mode === 'full' && !canSubmitFull) {
+      trackValidationError(!isComplianceReady ? 'photos' : 'terms');
+      return;
+    }
+    if (mode === 'split' && !canSubmitSplit) {
+      if (!displayName.trim()) {
+        trackValidationError('display_name');
+      } else if (!coachEmail.trim()) {
+        trackValidationError('email');
+      } else if (!title.trim()) {
+        trackValidationError('title');
+      } else if (!coachingExperienceYears) {
+        trackValidationError('coaching_experience_years');
+      } else if (selectedSports.length === 0) {
+        trackValidationError('sports');
+      } else if (selectedAreas.length === 0) {
+        trackValidationError('areas');
+      } else if (!agreedToTerms) {
+        trackValidationError('terms');
+      }
+      return;
+    }
+
+    if (!displayName.trim()) {
+      trackValidationError('display_name');
+      setSubmitError('お名前・メールアドレス・肩書きをご入力ください。');
+      return;
+    }
+
+    if (!coachEmail.trim()) {
+      trackValidationError('email');
+      setSubmitError('お名前・メールアドレス・肩書きをご入力ください。');
+      return;
+    }
+
+    if (!title.trim()) {
+      trackValidationError('title');
       setSubmitError('お名前・メールアドレス・肩書きをご入力ください。');
       return;
     }
 
     if (!coachingExperienceYears) {
+      trackValidationError('coaching_experience_years');
       setSubmitError('指導経験年数を選択してください。');
       return;
     }
 
     if (selectedSports.length === 0) {
+      trackValidationError('sports');
       setSubmitError('指導できるメイン種目を1つ以上選択してください。');
       return;
     }
 
     if (selectedAreas.length === 0) {
+      trackValidationError('areas');
       setSubmitError('対応エリアを1つ以上選択してください。');
       return;
     }
@@ -646,6 +784,9 @@ export default function CoachOnboardingDemo({
       const data = await res.json();
 
       if (!res.ok || !data?.ok) {
+        if (res.status === 400) {
+          trackValidationError('server_validation');
+        }
         setSubmitError(data?.error || '登録申請の送信に失敗しました。');
         setIsSubmitting(false);
         setSubmittingMode(null);
@@ -658,6 +799,13 @@ export default function CoachOnboardingDemo({
       const nextReviewStatus: 'pending_review' | 'awaiting_photos' =
         data.reviewStatus === 'awaiting_photos' ? 'awaiting_photos' : 'pending_review';
       setSubmittedReviewStatus(nextReviewStatus);
+
+      if (mode === 'split' || nextReviewStatus === 'awaiting_photos') {
+        trackFunnelEventClient({
+          eventType: 'onboarding_split_submit',
+          utm: utmParams,
+        });
+      }
 
       if (
         nextReviewStatus === 'awaiting_photos' &&
@@ -1031,7 +1179,19 @@ export default function CoachOnboardingDemo({
               </div>
             )
           ) : (
-            <form onSubmit={handleCompleteOnboarding} className="space-y-5 text-xs">
+            <form
+              onSubmit={handleCompleteOnboarding}
+              onInput={trackInputStartOnce}
+              onChange={trackInputStartOnce}
+              onInvalid={handleFormInvalid}
+              className="space-y-5 text-xs"
+            >
+              {/* 安心表示（所要時間・写真後日提出・下書き保存） */}
+              <div className="p-3.5 rounded-2xl bg-[#D2E7DF]/35 border border-[#3E8E84]/35 flex items-center gap-2 text-[11px] sm:text-xs font-bold text-[#2C2B29]">
+                <ShieldCheck className="w-4 h-4 text-[#3E8E84] shrink-0" strokeWidth={2} />
+                <span>入力は約3分／顔写真は後日提出できます／下書き保存できます</span>
+              </div>
+
               {/* 下書き復元・自動保存ステータスバー */}
               <div className="p-3.5 rounded-2xl bg-white border border-[#EADBCC] flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
                 <div className="text-[11px] text-[#5E5B54] leading-relaxed">
@@ -1106,6 +1266,7 @@ export default function CoachOnboardingDemo({
                       </div>
                       <p className="text-[11px] text-[#5E5B54] leading-relaxed">
                         マスク・サングラスなしの正面の顔写真を登録してください（PCに写真がない場合は下のスマホQR連携または後日提出をご利用いただけます）。
+                        <span className="font-bold text-[#3E8E84]">まずはフォームだけ先に送信できます。</span>
                       </p>
                     </div>
                   </div>
@@ -1331,7 +1492,10 @@ export default function CoachOnboardingDemo({
               </div>
 
               {/* STEP 2: リアルタイム顔撮影 ＋ PC向けスマホQR連携 */}
-              <div className="bg-white rounded-3xl border border-[#EADBCC] p-4 sm:p-6 shadow-xs space-y-4">
+              <div
+                ref={photoSectionRef}
+                className="bg-white rounded-3xl border border-[#EADBCC] p-4 sm:p-6 shadow-xs space-y-4"
+              >
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="w-6 h-6 rounded-full bg-[#E3644F] text-white font-en text-[11px] font-bold flex items-center justify-center shrink-0">
@@ -1348,6 +1512,7 @@ export default function CoachOnboardingDemo({
 
                 <p className="text-[11px] text-[#5E5B54] leading-relaxed">
                   拾い画・なりすまし登録を防ぐため、その場でカメラによる顔撮影を行います（暗すぎる・壁などの単色画像は自動で弾かれます）。PCにカメラがない場合は、下のQRコードからスマホで2枚まとめて提出できます。
+                  <span className="font-bold text-[#3E8E84]">まずはフォームだけ先に送信できます。</span>
                 </p>
 
                 {cameraError && (
@@ -1566,6 +1731,7 @@ export default function CoachOnboardingDemo({
                 <div className="p-3.5 rounded-2xl border border-[#EADBCC] bg-[#FDFBF7]">
                   <label className="flex items-start gap-2.5 cursor-pointer select-none">
                     <input
+                      id="coach-terms"
                       type="checkbox"
                       required
                       checked={agreedToTerms}

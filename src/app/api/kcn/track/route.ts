@@ -6,7 +6,7 @@ export const dynamic = 'force-dynamic';
 
 /**
  * サイト側ファネル計測イベント記録 API (POST /api/kcn/track)
- * - recruit_view / onboarding_view のみ許可
+ * - クライアント許可イベント（recruit_view / onboarding_view / オンボーディングステップ5種）のみ許可
  * - bot UA は記録スキップ、DB 失敗時は fail-open で 200 を返す
  */
 export async function POST(request: NextRequest) {
