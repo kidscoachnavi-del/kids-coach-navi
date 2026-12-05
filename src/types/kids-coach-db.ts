@@ -5,7 +5,8 @@ export type UserRole = 'parent' | 'coach' | 'admin';
 export interface User {
   id: string;
   role: UserRole;
-  email: string;
+  email: string | null;
+  line_user_id?: string | null;
   phone?: string;
   name: string;
   created_at: string;

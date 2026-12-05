@@ -287,8 +287,9 @@ export async function POST(req: NextRequest) {
     // Stripe Customer 取得または新規作成
     let stripeCustomerId = parentUser.stripe_customer_id;
     if (!stripeCustomerId) {
+      const customerEmail = parentUser.email?.trim() || trimmedParentEmail || '';
       const customer = await stripe.customers.create({
-        email: parentUser.email,
+        ...(customerEmail ? { email: customerEmail } : {}),
         name: parentUser.name,
         metadata: { kcn_user_id: parentUser.id },
       });

@@ -3,6 +3,7 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import QRCode from 'qrcode';
+import LineLoginButton from '@/components/auth/LineLoginButton';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import { SPORT_CATEGORIES, AREA_LIST } from '@/data/kids-coach-master';
@@ -66,6 +67,10 @@ interface PhotoHandoffSession {
   qrDataUrl: string | null;
 }
 
+export interface CoachOnboardingDemoProps {
+  lineLoginEnabled?: boolean;
+}
+
 /**
  * キッズコーチナビ用のコーチ新規登録・オンボーディング画面
  * - スマホで完結できる現行フロー（その場で顔写真＋顔撮影を揃えて送信）を維持
@@ -73,7 +78,9 @@ interface PhotoHandoffSession {
  * - 分割提出（フォーム先行送信 → 写真待ち → メールリンク/QRで後から写真提出）
  * - PCフォーム上のQRコードスマホ連携（ワンタイムトークン＋ポーリング反映）
  */
-export default function CoachOnboardingDemo() {
+export default function CoachOnboardingDemo({
+  lineLoginEnabled = false,
+}: CoachOnboardingDemoProps = {}) {
   const [displayName, setDisplayName] = useState('');
   const [coachEmail, setCoachEmail] = useState('');
   const [title, setTitle] = useState('');
@@ -885,7 +892,30 @@ export default function CoachOnboardingDemo() {
                   </div>
                 )}
 
+                {lineLoginEnabled && (
+                  <div className="p-4 sm:p-5 rounded-2xl bg-[#06C755]/5 border border-[#06C755]/30 text-left space-y-2.5">
+                    <div className="text-xs font-bold text-[#2C2B29]">
+                      次回以降のログイン・新着チャット通知のLINE連携（コーチ推奨）
+                    </div>
+                    <p className="text-[11px] text-[#5E5B54] leading-relaxed">
+                      LINEでログインしておくと、審査状況の確認や承認後のコーチダッシュボードへワンタップでアクセスでき、保護者様からの専用チャット新着通知もLINEで受け取れます。
+                    </p>
+                    <div className="max-w-xs">
+                      <LineLoginButton
+                        redirectTo="/coach/dashboard"
+                        label="LINEでログインして連携する"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                  <Link
+                    href="/login?redirectTo=/coach/dashboard"
+                    className="w-full sm:w-auto inline-flex h-11 px-5 rounded-full bg-white border border-[#EADBCC] hover:border-[#2C2B29] text-xs font-bold text-[#2C2B29] items-center justify-center transition-colors whitespace-nowrap"
+                  >
+                    メールでダッシュボードへログイン
+                  </Link>
                   <Link
                     href="/"
                     className="w-full sm:w-auto inline-flex h-11 px-6 rounded-full bg-[#2C2B29] hover:bg-[#3E8E84] text-white font-bold text-xs items-center justify-center gap-2 transition-colors whitespace-nowrap"
@@ -956,11 +986,34 @@ export default function CoachOnboardingDemo() {
                   </div>
                 </div>
 
+                {lineLoginEnabled && (
+                  <div className="p-4 sm:p-5 rounded-2xl bg-[#06C755]/5 border border-[#06C755]/30 text-left space-y-2.5">
+                    <div className="text-xs font-bold text-[#2C2B29]">
+                      次回以降のログイン・新着チャット通知のLINE連携（コーチ推奨）
+                    </div>
+                    <p className="text-[11px] text-[#5E5B54] leading-relaxed">
+                      LINEでログインしておくと、審査状況の確認や承認後のコーチダッシュボードへワンタップでアクセスでき、保護者様からの専用チャット新着通知もLINEで受け取れます。
+                    </p>
+                    <div className="max-w-xs">
+                      <LineLoginButton
+                        redirectTo="/coach/dashboard"
+                        label="LINEでログインして連携する"
+                      />
+                    </div>
+                  </div>
+                )}
+
                 <p className="text-[11px] text-[#5E5B54] leading-relaxed">
                   申請内容の修正が必要な場合は、申請番号を添えてお問い合わせ窓口よりご連絡ください。
                 </p>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-1">
+                  <Link
+                    href="/login?redirectTo=/coach/dashboard"
+                    className="w-full sm:w-auto inline-flex h-11 px-5 rounded-full bg-white border border-[#EADBCC] hover:border-[#2C2B29] text-xs font-bold text-[#2C2B29] items-center justify-center transition-colors whitespace-nowrap"
+                  >
+                    メールでダッシュボードへログイン
+                  </Link>
                   <Link
                     href="/contact"
                     className="w-full sm:w-auto inline-flex h-11 px-5 rounded-full bg-white border border-[#EADBCC] hover:border-[#2C2B29] text-xs font-bold text-[#5E5B54] items-center justify-center transition-colors whitespace-nowrap"

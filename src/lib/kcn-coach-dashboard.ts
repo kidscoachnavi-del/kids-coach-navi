@@ -23,6 +23,45 @@ export interface CoachDashboardData {
   slots: ServiceSlot[];
   bookings: Booking[];
   demandRequests: DemandRequest[];
+  lineLinked?: boolean;
+}
+
+async function fetchKcnUserForDashboard(
+  admin: ReturnType<typeof createAdminClient>,
+  userId: string
+): Promise<{
+  id: string;
+  role?: string | null;
+  email?: string | null;
+  line_user_id?: string | null;
+} | null> {
+  const withLine = await admin
+    .from('kcn_users')
+    .select('id, role, email, line_user_id')
+    .eq('id', userId)
+    .maybeSingle();
+  if (!withLine.error) {
+    return (
+      (withLine.data as {
+        id: string;
+        role?: string | null;
+        email?: string | null;
+        line_user_id?: string | null;
+      } | null) || null
+    );
+  }
+  const fallback = await admin
+    .from('kcn_users')
+    .select('id, role, email')
+    .eq('id', userId)
+    .maybeSingle();
+  return (
+    (fallback.data as {
+      id: string;
+      role?: string | null;
+      email?: string | null;
+    } | null) || null
+  );
 }
 
 async function fetchCoachProfileRow(
@@ -91,11 +130,12 @@ export async function resolveAndFetchCoachDashboard(
     }
 
     const admin = createAdminClient();
-    const [{ data: kcnUser }, { data: profileRow }, ownCoach] = await Promise.all([
-      admin.from('kcn_users').select('id, role, email').eq('id', user.id).maybeSingle(),
+    const [kcnUser, { data: profileRow }, ownCoach] = await Promise.all([
+      fetchKcnUserForDashboard(admin, user.id),
       admin.from('profiles').select('role').eq('id', user.id).maybeSingle(),
       fetchCoachProfileRow(admin, user.id),
     ]);
+    const lineLinked = Boolean(kcnUser?.line_user_id?.trim());
 
     const isAdmin = isKcnAdminUser({
       email: user.email,
@@ -150,6 +190,7 @@ export async function resolveAndFetchCoachDashboard(
             slots: [],
             bookings: [],
             demandRequests,
+            lineLinked,
           },
         };
       }
@@ -253,6 +294,7 @@ export async function resolveAndFetchCoachDashboard(
         slots,
         bookings,
         demandRequests,
+        lineLinked,
       },
     };
   } catch (err) {

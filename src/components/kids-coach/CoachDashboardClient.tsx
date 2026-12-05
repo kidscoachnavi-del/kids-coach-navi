@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
+import LineLoginButton from '@/components/auth/LineLoginButton';
 import KidsCoachNavbar from '@/components/kids-coach/Navbar';
 import KidsCoachFooter from '@/components/kids-coach/Footer';
 import {
@@ -156,16 +157,21 @@ interface CoachDashboardClientProps {
   initialData?: CoachDashboardData | null;
   initialAuthRequired?: boolean;
   initialError?: string | null;
+  lineLoginEnabled?: boolean;
 }
 
 export default function CoachDashboardClient({
   initialData = null,
   initialAuthRequired = false,
   initialError = null,
+  lineLoginEnabled = false,
 }: CoachDashboardClientProps) {
   const hasInitial = Boolean(initialData) || initialAuthRequired || Boolean(initialError);
   const [profile, setProfile] = useState<CoachProfile>(
     initialData?.profile || EMPTY_COACH_PROFILE
+  );
+  const [lineLinked, setLineLinked] = useState<boolean>(
+    Boolean(initialData?.lineLinked)
   );
   const [isLoadingDashboard, setIsLoadingDashboard] = useState(!hasInitial);
   const [authRequired, setAuthRequired] = useState(initialAuthRequired);
@@ -214,6 +220,7 @@ export default function CoachDashboardClient({
       if (!res.ok) return;
       const data = await res.json();
       if (data.profile) setProfile(data.profile);
+      if (typeof data.lineLinked === 'boolean') setLineLinked(data.lineLinked);
       if (Array.isArray(data.services)) setServices(data.services);
       if (Array.isArray(data.slots)) setSlots(data.slots);
       if (Array.isArray(data.bookings)) setBookings(data.bookings);
@@ -227,6 +234,9 @@ export default function CoachDashboardClient({
     if (typeof window !== 'undefined') {
       const params = new URLSearchParams(window.location.search);
       const connectParam = params.get('connect');
+      const lineLinkedParam = params.get('line_linked');
+      const lineErrorParam = params.get('line_error');
+
       if (connectParam === 'return') {
         showToast('Stripe Connect 手続き画面から戻りました。連携ステータスを更新しています。');
         refreshDashboardSilently();
@@ -241,6 +251,29 @@ export default function CoachDashboardClient({
         setConnectRefreshNotice(true);
         showToast('オンボーディングURLの有効期限が切れたため、ボタンから再発行してください。');
         params.delete('connect');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`
+        );
+      } else if (lineLinkedParam === '1') {
+        setLineLinked(true);
+        showToast('LINEアカウントを連携しました。次回からLINEでワンタップログインでき、新着チャット通知も届きます。');
+        params.delete('line_linked');
+        const nextQuery = params.toString();
+        window.history.replaceState(
+          null,
+          '',
+          `${window.location.pathname}${nextQuery ? `?${nextQuery}` : ''}`
+        );
+      } else if (lineErrorParam) {
+        showToast(
+          lineErrorParam === 'line_already_linked'
+            ? 'このLINEアカウントは既に別のユーザーに連携されています。'
+            : 'LINE連携に失敗しました。時間をおいて再度お試しください。'
+        );
+        params.delete('line_error');
         const nextQuery = params.toString();
         window.history.replaceState(
           null,
@@ -269,6 +302,7 @@ export default function CoachDashboardClient({
           return;
         }
         if (data.profile) setProfile(data.profile);
+        if (typeof data.lineLinked === 'boolean') setLineLinked(data.lineLinked);
         if (Array.isArray(data.services)) {
           setServices(data.services);
           if (data.services[0]?.id) {
@@ -651,23 +685,50 @@ export default function CoachDashboardClient({
               ダッシュボード情報を読み込み中です...
             </div>
           ) : authRequired ? (
-            <div className="bg-white rounded-3xl border border-[#EADBCC] p-8 text-center space-y-3">
+            <div className="bg-white rounded-3xl border border-[#EADBCC] p-8 text-center space-y-4 max-w-lg mx-auto">
               <p className="font-heading text-base font-bold text-[#2C2B29]">
                 コーチダッシュボードの利用にはログインが必要です
               </p>
-              <p className="text-xs text-[#5E5B54]">
-                審査承認されたコーチアカウント（または管理者アカウント）でログインしてください。
+              <p className="text-xs text-[#5E5B54] leading-relaxed">
+                コーチ申請済み・承認済みのアカウント（または管理者アカウント）でログインしてください。
               </p>
-              <Link
-                href="/login?redirectTo=/coach/dashboard"
-                className="inline-flex h-10 px-5 rounded-full bg-[#E3644F] hover:bg-[#d05540] text-white text-xs font-bold items-center gap-1.5"
-              >
-                <span>ログイン画面へ進む</span>
-              </Link>
+              {lineLoginEnabled && (
+                <div className="max-w-xs mx-auto space-y-2">
+                  <LineLoginButton
+                    redirectTo="/coach/dashboard"
+                    label="LINEでログイン（コーチ用）"
+                  />
+                  <p className="text-[11px] text-[#5E5B54]">
+                    連携すると保護者様からの新着チャット通知もLINEで届きます
+                  </p>
+                </div>
+              )}
+              <div>
+                <Link
+                  href="/login?redirectTo=/coach/dashboard"
+                  className="inline-flex h-10 px-5 rounded-full bg-[#E3644F] hover:bg-[#d05540] text-white text-xs font-bold items-center gap-1.5"
+                >
+                  <span>
+                    {lineLoginEnabled
+                      ? 'メールアドレスでログイン画面へ進む'
+                      : 'ログイン画面へ進む'}
+                  </span>
+                </Link>
+              </div>
             </div>
           ) : loadError ? (
-            <div className="bg-rose-50 rounded-3xl border border-rose-200 p-6 text-center text-xs font-bold text-rose-700">
-              {loadError}
+            <div className="bg-rose-50 rounded-3xl border border-rose-200 p-6 text-center space-y-3 text-xs font-bold text-rose-700">
+              <p>{loadError}</p>
+              {loadError.includes('コーチ新規登録') && (
+                <div>
+                  <Link
+                    href="/coach/onboarding"
+                    className="inline-flex h-10 px-5 rounded-full bg-[#3E8E84] hover:bg-[#32756d] text-white text-xs font-bold items-center gap-1.5"
+                  >
+                    <span>コーチ新規登録・審査申請へ進む →</span>
+                  </Link>
+                </div>
+              )}
             </div>
           ) : (
             <>
@@ -711,6 +772,20 @@ export default function CoachDashboardClient({
                       >
                         Stripe Connect: {connectMeta.label}
                       </span>
+                      {lineLinked ? (
+                        <span className="text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap bg-[#06C755]/15 text-[#047a34] border border-[#06C755]/30">
+                          LINE連携済（新着チャット通知ON）
+                        </span>
+                      ) : (
+                        lineLoginEnabled && (
+                          <a
+                            href="/api/auth/line?intent=link&redirectTo=%2Fcoach%2Fdashboard"
+                            className="text-[10px] sm:text-[11px] font-bold px-2.5 py-0.5 rounded-full whitespace-nowrap bg-[#06C755] hover:bg-[#05b34c] text-white transition-colors"
+                          >
+                            ＋ LINE連携（ワンタップログイン・新着通知）
+                          </a>
+                        )
+                      )}
                       {profile.total_completed_lessons > 0 && profile.avg_rating > 0 && (
                         <span className="inline-flex items-center gap-1 font-en text-[11px] sm:text-xs font-extrabold text-[#2C2B29] bg-[#FCE7A2] px-2.5 py-0.5 rounded-full whitespace-nowrap">
                           <Star className="w-3 h-3 fill-[#E3644F] text-[#E3644F] shrink-0" strokeWidth={1.75} />

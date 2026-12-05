@@ -19,6 +19,20 @@ function sanitizeMailHeader(value: string): string {
 }
 
 /**
+ * LINEログインのメール未取得ユーザー用内部識別アドレス（.invalid）や空文字を除外し、
+ * 実配送可能なメールアドレスかどうかを判定する
+ */
+export function isDeliverableNotificationEmail(
+  email?: string | null
+): email is string {
+  if (typeof email !== 'string') return false;
+  const trimmed = email.trim();
+  if (!trimmed || !trimmed.includes('@')) return false;
+  if (trimmed.toLowerCase().endsWith('.invalid')) return false;
+  return true;
+}
+
+/**
  * キッズコーチナビ向けメール送信ユーティリティ
  * SMTP_HOST / SMTP_PORT / SMTP_USER / SMTP_PASS（および GMAIL_USER / GMAIL_APP_PASSWORD）を使用。
  * 送信に失敗した場合も例外を投げず false を返し、ログに記録する。
@@ -34,6 +48,14 @@ export async function sendKcnMail({
   const safeSubject = sanitizeMailHeader(subject);
   const safeTo = sanitizeMailHeader(to);
   const safeReplyTo = sanitizeMailHeader(replyTo);
+
+  if (!isDeliverableNotificationEmail(safeTo)) {
+    console.warn(
+      '[KCN Mail] 送信先メールアドレスが未設定または内部識別用アドレスのため送信をスキップしました:',
+      { to: safeTo, subject: safeSubject }
+    );
+    return false;
+  }
 
   const smtpUser = process.env.SMTP_USER || process.env.GMAIL_USER;
   const smtpPass = process.env.SMTP_PASS || process.env.GMAIL_APP_PASSWORD;

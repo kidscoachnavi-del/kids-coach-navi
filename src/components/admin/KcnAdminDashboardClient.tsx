@@ -773,7 +773,7 @@ export default function KcnAdminDashboardClient() {
     return parents.filter(
       (p) =>
         p.name.toLowerCase().includes(q) ||
-        p.email.toLowerCase().includes(q) ||
+        (p.email || '').toLowerCase().includes(q) ||
         (p.membership_number || '').toLowerCase().includes(q) ||
         (p.phone || '').includes(q)
     );

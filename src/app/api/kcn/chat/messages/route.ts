@@ -4,7 +4,8 @@ import { createAdminClient } from '@/lib/supabase/admin';
 import { validateChatMessage } from '@/types/kids-coach-db';
 import { evaluateIntegratedRoomChatState } from '@/lib/kcn-chat-safety';
 import { resolveAndFetchChatData } from '@/lib/kcn-chat';
-import { isUuid } from '@/lib/kcn-auth-guards';
+import { isUuid, resolveAppOrigin } from '@/lib/kcn-auth-guards';
+import { notifyChatMessageRecipient } from '@/lib/kcn-chat-notifications';
 
 const MAX_CHAT_MESSAGE_LENGTH = 2000;
 
@@ -378,6 +379,41 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(
         { error: 'メッセージの送信に失敗しました。' },
         { status: 500 }
+      );
+    }
+
+    // 相手方（コーチ⇔保護者）へ新着通知（メール＋LINE push）をベストエフォートで送信
+    try {
+      const sortedActiveBookings = [...(pairBookings || [])]
+        .filter((b) => b.status !== 'cancelled')
+        .sort((a, b) =>
+          String(b.created_at || '').localeCompare(String(a.created_at || ''))
+        );
+      const preferredBookingId =
+        rawBookingId ||
+        sortedActiveBookings[0]?.id ||
+        pairBookings?.[0]?.id ||
+        room.id;
+
+      const appOrigin = resolveAppOrigin(req.nextUrl.origin, {
+        NEXT_PUBLIC_APP_URL: process.env.NEXT_PUBLIC_APP_URL,
+        NEXT_PUBLIC_SITE_URL: process.env.NEXT_PUBLIC_SITE_URL,
+      });
+
+      await notifyChatMessageRecipient({
+        supabase,
+        roomId: room.id,
+        parentId: room.parent_id,
+        coachId: room.coach_id,
+        senderRole: resolvedSenderRole,
+        createdMessageId: String(created.id),
+        preferredBookingId,
+        appOrigin,
+      });
+    } catch (notifyErr) {
+      console.error(
+        '[KCN Chat] 新着メッセージ通知の送信に失敗しました（ベストエフォート継続）:',
+        notifyErr
       );
     }
 
