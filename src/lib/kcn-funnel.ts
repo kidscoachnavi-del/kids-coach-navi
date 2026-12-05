@@ -8,6 +8,11 @@ export const FUNNEL_EVENT_TYPES = [
   'go_sns_click',
   'recruit_view',
   'onboarding_view',
+  'onboarding_input_start',
+  'onboarding_photo_reached',
+  'onboarding_submit_attempt',
+  'onboarding_validation_error',
+  'onboarding_split_submit',
 ] as const;
 
 export type FunnelEventType = (typeof FUNNEL_EVENT_TYPES)[number];
@@ -16,10 +21,31 @@ export type FunnelEventType = (typeof FUNNEL_EVENT_TYPES)[number];
 export const CLIENT_TRACKABLE_EVENT_TYPES = [
   'recruit_view',
   'onboarding_view',
+  'onboarding_input_start',
+  'onboarding_photo_reached',
+  'onboarding_submit_attempt',
+  'onboarding_validation_error',
+  'onboarding_split_submit',
 ] as const;
 
 export type ClientTrackableEventType =
   (typeof CLIENT_TRACKABLE_EVENT_TYPES)[number];
+
+/** onboarding_validation_error で記録を許可する項目キー（個人情報混入防止のため固定列挙） */
+export const ONBOARDING_VALIDATION_FIELD_KEYS = [
+  'display_name',
+  'email',
+  'title',
+  'coaching_experience_years',
+  'sports',
+  'areas',
+  'photos',
+  'terms',
+  'server_validation',
+] as const;
+
+export type OnboardingValidationFieldKey =
+  (typeof ONBOARDING_VALIDATION_FIELD_KEYS)[number];
 
 /** 記録対象のデバイス種別（2値のみ） */
 export type FunnelDeviceType = 'mobile' | 'desktop';
@@ -32,14 +58,21 @@ export interface FunnelEventRecord {
   utm_campaign: string | null;
   referrer_host: string | null;
   device: FunnelDeviceType;
+  session_id: string | null;
+  field_key: OnboardingValidationFieldKey | null;
 }
 
-/** ファネル集計 API が返すカウント結果 */
+/** ファネル集計 API が返すカウント結果（既存4指標の形式を維持しつつ新5イベントを追加） */
 export interface FunnelStatsCounts {
   go_sns_click: number;
   recruit_view: number;
   onboarding_view: number;
   coach_applications: number;
+  onboarding_input_start: number;
+  onboarding_photo_reached: number;
+  onboarding_submit_attempt: number;
+  onboarding_validation_error: number;
+  onboarding_split_submit: number;
 }
 
 /** ファネル集計対象期間（JST 基準・半開区間） */
@@ -59,6 +92,26 @@ export type FetchFunnelCountsFn = (
   period: FunnelStatsPeriod
 ) => Promise<FunnelStatsCounts>;
 
+export interface FunnelCountFilterChain {
+  eq(column: string, value: string): FunnelCountFilterChain;
+  gte(column: string, value: string): FunnelCountFilterChain;
+  lt(
+    column: string,
+    value: string
+  ): PromiseLike<{ count: number | null; error: { message: string } | null }>;
+}
+
+export interface FunnelCountQueryBuilder {
+  select(
+    columns: string,
+    options: { count: 'exact'; head: true }
+  ): FunnelCountFilterChain;
+}
+
+export interface FunnelCountClientLike {
+  from(table: string): FunnelCountQueryBuilder;
+}
+
 const BOT_USER_AGENT_PATTERN =
   /bot|crawler|spider|slurp|bingpreview|mediapartners-google|adsbot|facebookexternalhit|facebot|meta-externalagent|twitterbot|linkedinbot|whatsapp|line-poker|discordbot|slackbot|telegrambot|applebot|yandex|baiduspider|duckduckbot|semrush|ahrefs|mj12bot|dotbot|petalbot|bytespider|gptbot|claudebot|headlesschrome|phantomjs|lighthouse|pingdom|uptimerobot|curl|wget|python-requests|go-http-client|axios|node-fetch|undici/i;
 
@@ -66,10 +119,11 @@ const MOBILE_USER_AGENT_PATTERN =
   /android|iphone|ipad|ipod|mobile|windows phone|blackberry|opera mini|iemobile/i;
 
 const ISO_DATE_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
+const SESSION_ID_PATTERN = /^[a-zA-Z0-9_-]{8,64}$/;
 const JST_OFFSET_MS = 9 * 60 * 60 * 1000;
 
 /**
- * クライアントから送信可能な event_type（recruit_view / onboarding_view）か判定する
+ * クライアントから送信可能な event_type か判定する（go_sns_click はサーバー専用のため除外）
  */
 export function isClientTrackableEventType(
   value: unknown
@@ -78,6 +132,39 @@ export function isClientTrackableEventType(
     typeof value === 'string' &&
     (CLIENT_TRACKABLE_EVENT_TYPES as readonly string[]).includes(value)
   );
+}
+
+/**
+ * 匿名セッションIDをサニタイズする（英数字・ハイフン・アンダースコア 8〜64文字のみ許可）
+ */
+export function sanitizeSessionId(value: unknown): string | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  const trimmed = value.trim();
+  if (!SESSION_ID_PATTERN.test(trimmed)) {
+    return null;
+  }
+  return trimmed;
+}
+
+/**
+ * 検証エラー時の項目キーを許可リストでサニタイズする（onboarding_validation_error 以外は常に null）
+ */
+export function sanitizeFieldKey(
+  eventType: FunnelEventType,
+  value: unknown
+): OnboardingValidationFieldKey | null {
+  if (eventType !== 'onboarding_validation_error' || typeof value !== 'string') {
+    return null;
+  }
+  const normalized = value.trim().toLowerCase();
+  if (
+    (ONBOARDING_VALIDATION_FIELD_KEYS as readonly string[]).includes(normalized)
+  ) {
+    return normalized as OnboardingValidationFieldKey;
+  }
+  return null;
 }
 
 /**
@@ -141,6 +228,8 @@ export function buildFunnelEventRecord(input: {
   utmCampaign?: unknown;
   referrer?: string | null;
   userAgent?: string | null;
+  sessionId?: unknown;
+  fieldKey?: unknown;
 }): FunnelEventRecord {
   return {
     event_type: input.eventType,
@@ -149,6 +238,8 @@ export function buildFunnelEventRecord(input: {
     utm_campaign: sanitizeUtmValue(input.utmCampaign),
     referrer_host: extractReferrerHost(input.referrer),
     device: detectDeviceType(input.userAgent),
+    session_id: sanitizeSessionId(input.sessionId),
+    field_key: sanitizeFieldKey(input.eventType, input.fieldKey),
   };
 }
 
@@ -311,7 +402,7 @@ export async function recordFunnelEventSafe(
 }
 
 /**
- * POST /api/kcn/track のリクエスト処理（recruit_view / onboarding_view のみ記録・bot除外・fail-open）
+ * POST /api/kcn/track のリクエスト処理（許可イベントのみ記録・bot除外・fail-open）
  */
 export async function processClientTrackRequest(
   input: {
@@ -339,7 +430,7 @@ export async function processClientTrackRequest(
       status: 400,
       payload: {
         ok: false,
-        error: 'event_type must be recruit_view or onboarding_view',
+        error: `event_type must be one of: ${CLIENT_TRACKABLE_EVENT_TYPES.join(', ')}`,
       },
     };
   }
@@ -363,12 +454,67 @@ export async function processClientTrackRequest(
     utmCampaign: bodyObj.utm_campaign,
     referrer: rawReferrer,
     userAgent: input.userAgent,
+    sessionId: bodyObj.session_id,
+    fieldKey: bodyObj.field_key,
   });
 
   const result = await recordFunnelEventSafe(record, deps);
   return {
     status: 200,
     payload: { ok: true, recorded: result.recorded },
+  };
+}
+
+/**
+ * Supabase クライアント経由で指定期間（JST 半開区間）のイベント別件数と申請件数を集計する
+ */
+export async function fetchFunnelCountsFromClient(
+  client: FunnelCountClientLike,
+  period: FunnelStatsPeriod
+): Promise<FunnelStatsCounts> {
+  // PostgREST の 1000 行取得上限を避けるため count: 'exact', head: true を使用する
+  const [eventResults, applicationsRes] = await Promise.all([
+    Promise.all(
+      FUNNEL_EVENT_TYPES.map(async (eventType) => {
+        const res = await client
+          .from('kcn_funnel_events')
+          .select('id', { count: 'exact', head: true })
+          .eq('event_type', eventType)
+          .gte('created_at', period.start_iso)
+          .lt('created_at', period.end_exclusive_iso);
+        return { eventType, count: res.count ?? 0, error: res.error };
+      })
+    ),
+    client
+      .from('kcn_coach_applications')
+      .select('id', { count: 'exact', head: true })
+      .gte('created_at', period.start_iso)
+      .lt('created_at', period.end_exclusive_iso),
+  ]);
+
+  const errors = [
+    ...eventResults.map((r) => r.error),
+    applicationsRes.error,
+  ].filter((e): e is NonNullable<typeof e> => Boolean(e));
+
+  if (errors.length > 0) {
+    throw new Error(errors.map((e) => e.message).join('; '));
+  }
+
+  const countByEvent = Object.fromEntries(
+    eventResults.map((r) => [r.eventType, r.count])
+  ) as Record<FunnelEventType, number>;
+
+  return {
+    go_sns_click: countByEvent.go_sns_click ?? 0,
+    recruit_view: countByEvent.recruit_view ?? 0,
+    onboarding_view: countByEvent.onboarding_view ?? 0,
+    coach_applications: applicationsRes.count ?? 0,
+    onboarding_input_start: countByEvent.onboarding_input_start ?? 0,
+    onboarding_photo_reached: countByEvent.onboarding_photo_reached ?? 0,
+    onboarding_submit_attempt: countByEvent.onboarding_submit_attempt ?? 0,
+    onboarding_validation_error: countByEvent.onboarding_validation_error ?? 0,
+    onboarding_split_submit: countByEvent.onboarding_split_submit ?? 0,
   };
 }
 
@@ -383,52 +529,10 @@ async function fetchDefaultFunnelCounts(
   }
 
   const admin = createAdminClient();
-
-  // PostgREST の 1000 行取得上限を避けるため count: 'exact', head: true を使用する
-  const [goClickRes, recruitViewRes, onboardingViewRes, applicationsRes] =
-    await Promise.all([
-      admin
-        .from('kcn_funnel_events')
-        .select('id', { count: 'exact', head: true })
-        .eq('event_type', 'go_sns_click')
-        .gte('created_at', period.start_iso)
-        .lt('created_at', period.end_exclusive_iso),
-      admin
-        .from('kcn_funnel_events')
-        .select('id', { count: 'exact', head: true })
-        .eq('event_type', 'recruit_view')
-        .gte('created_at', period.start_iso)
-        .lt('created_at', period.end_exclusive_iso),
-      admin
-        .from('kcn_funnel_events')
-        .select('id', { count: 'exact', head: true })
-        .eq('event_type', 'onboarding_view')
-        .gte('created_at', period.start_iso)
-        .lt('created_at', period.end_exclusive_iso),
-      admin
-        .from('kcn_coach_applications')
-        .select('id', { count: 'exact', head: true })
-        .gte('created_at', period.start_iso)
-        .lt('created_at', period.end_exclusive_iso),
-    ]);
-
-  const errors = [
-    goClickRes.error,
-    recruitViewRes.error,
-    onboardingViewRes.error,
-    applicationsRes.error,
-  ].filter((e): e is NonNullable<typeof e> => Boolean(e));
-
-  if (errors.length > 0) {
-    throw new Error(errors.map((e) => e.message).join('; '));
-  }
-
-  return {
-    go_sns_click: goClickRes.count ?? 0,
-    recruit_view: recruitViewRes.count ?? 0,
-    onboarding_view: onboardingViewRes.count ?? 0,
-    coach_applications: applicationsRes.count ?? 0,
-  };
+  return fetchFunnelCountsFromClient(
+    admin as unknown as FunnelCountClientLike,
+    period
+  );
 }
 
 /**
