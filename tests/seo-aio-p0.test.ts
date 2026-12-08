@@ -70,6 +70,8 @@ function readRepoFile(relPath: string): string {
     '毎月10日',
     'Stripe Connect',
     '75%',
+    '副業・兼業',
+    '出品',
   ];
   for (const phrase of requiredPhrases) {
     assert.ok(
@@ -80,7 +82,11 @@ function readRepoFile(relPath: string): string {
 
   const forbiddenPhrases = [
     'パートナーコーチ募集',
-    '副業',
+    '副業OK',
+    '副業バイト',
+    '週末副業',
+    '高時給',
+    '稼げる',
     '認定コーチ',
     '認定プロ',
     '保険完備',
@@ -98,12 +104,34 @@ function readRepoFile(relPath: string): string {
 // 4. /coach-recruit ページの SEOメタ・構造化データ・禁止語チェック
 {
   const coachRecruit = readRepoFile('src/app/coach-recruit/page.tsx');
-  const forbiddenPhrases = ['副業', 'JobPosting', '認定コーチ', '認定プロ'];
+  const forbiddenPhrases = [
+    '副業OK',
+    '副業バイト',
+    '週末副業',
+    '高時給',
+    '稼げる',
+    'JobPosting',
+    '認定コーチ',
+    '認定プロ',
+  ];
   for (const forbidden of forbiddenPhrases) {
     assert.equal(
       coachRecruit.includes(forbidden),
       false,
       `coach-recruit に禁止表現/スキーマ「${forbidden}」が含まれています`
+    );
+  }
+
+  for (const required of [
+    '本業の合間の副業・兼業として、週末1コマから活動できますか？',
+    'プラットフォームモデル',
+    '売上の75%',
+    '月額費用は¥0',
+    '対象事業該当性の確認を進めるとともに',
+  ]) {
+    assert.ok(
+      coachRecruit.includes(required),
+      `coach-recruit に必須表現「${required}」が含まれていません`
     );
   }
 
@@ -133,7 +161,7 @@ function readRepoFile(relPath: string): string {
   console.log('PASS [5]: /for-gyms の構造化データチェック');
 }
 
-// 6. docs/coach-acquisition-playbook-2026-12.md の URL 誤記修正確認
+// 6. docs/coach-acquisition-playbook-2026-12.md の URL 誤記修正・副業OK排除確認
 {
   const playbook = readRepoFile('docs/coach-acquisition-playbook-2026-12.md');
   assert.ok(
@@ -149,7 +177,12 @@ function readRepoFile(relPath: string): string {
     false,
     'coach-acquisition-playbook に誤記 /sports/pe が残存しています'
   );
-  console.log('PASS [6]: プレイブックの URL 誤記是正確認');
+  assert.equal(
+    playbook.includes('副業OK'),
+    false,
+    'coach-acquisition-playbook に禁止表現「副業OK」が残存しています'
+  );
+  console.log('PASS [6]: プレイブックの URL 誤記是正・副業OK排除確認');
 }
 
 console.log('\nALL TESTS PASSED: SEO/AIO P0 verification');

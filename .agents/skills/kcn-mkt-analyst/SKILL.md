@@ -17,7 +17,7 @@ description: キッズコーチナビのSNS・Web計測アナリスト。正本�
 - **コーチの呼称**：「本人確認済みコーチ」（「認定コーチ」「認定プロ」「公式認定」など「認定」表現は全面禁止）
 - **安全前提**：全年齢・全回で保護者立ち会い必須 ／ 自宅・密室・送迎の全面禁止（個人指導が許可された公園・プール・スポーツ施設のみで実施） ／ 本人確認・顔写真照合 ／ チャット終了24時間後自動ロック・通報機能
 - **人格前提**：ブランド公式（キッズコーチナビ運営事務局）型。代表個人名や「私／僕」等の個人語りは使用しない
-- **禁止事項**：誇大表現・誇大求人・エンゲージメントベイト・丸パクリ（完全コピー）・SWIM PARTNERS のブランド/ロゴ/文言流用禁止・保険未導入に関する誤表記（「保険完備」等）禁止
+- **禁止事項**：誇大表現・誇大求人・エンゲージメントベイト・丸パクリ（完全コピー）・SWIM PARTNERS のブランド/ロゴ/文言流用禁止・保険未導入に関する誤表記（「保険完備」等）禁止・雇用求人風の「副業OK！」や稼げる系トーン禁止（WebのFAQ等での文脈限定の「副業・兼業」表記のみ可）
 
 ## 3か月目標（2027年3月頃）と主要指標
 
@@ -35,6 +35,7 @@ description: キッズコーチナビのSNS・Web計測アナリスト。正本�
     - X：`?src=x`（`utm_source=x`）
     - Instagram：`?src=instagram`（`utm_source=instagram`）
   - 既定パラメータ：`utm_medium=sns_profile`、`utm_campaign=coach_recruit`
+  - オーガニック検索・直接流入の自動計測：UTM未指定の流入は `CoachRecruitCtaLink` / `kcn-funnel-client` により `document.referrer` 等をもとに `utm_source=organic_search`（`utm_medium=organic` / `ai_search`）・`direct`・`referral` として `kcn_funnel_events` および `kcn_coach_applications` へ自動記録される
 - **確認すべきファネル指標**：
   1. `/go/sns` の `go_sns_click`（総数・`utm_source` 別内訳）
   2. `/coach-recruit` の閲覧数（PV）・直帰率・滞在時間・申請開始率

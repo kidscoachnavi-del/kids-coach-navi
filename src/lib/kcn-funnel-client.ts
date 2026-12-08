@@ -4,12 +4,7 @@ import type {
   ClientTrackableEventType,
   OnboardingValidationFieldKey,
 } from '@/lib/kcn-funnel';
-import {
-  extractUtmFromSearchParams,
-  KcnUtmParams,
-  persistUtmToSessionStorage,
-  readUtmFromSessionStorage,
-} from '@/lib/kcn-utm';
+import { KcnUtmParams, resolveAndPersistClientUtm } from '@/lib/kcn-utm';
 
 export const KCN_FUNNEL_SESSION_STORAGE_KEY = 'kcn_funnel_session_id_v1';
 const KCN_FUNNEL_ONCE_PREFIX = 'kcn_funnel_once_v1:';
@@ -85,16 +80,11 @@ export function trackFunnelEventClient(params: {
       return false;
     }
 
-    const fromQuery = extractUtmFromSearchParams(window.location.search);
-    persistUtmToSessionStorage(fromQuery);
-    const stored = readUtmFromSessionStorage();
+    const resolved = resolveAndPersistClientUtm();
 
-    const utmSource =
-      params.utm?.utm_source ?? fromQuery.utm_source ?? stored.utm_source;
-    const utmMedium =
-      params.utm?.utm_medium ?? fromQuery.utm_medium ?? stored.utm_medium;
-    const utmCampaign =
-      params.utm?.utm_campaign ?? fromQuery.utm_campaign ?? stored.utm_campaign;
+    const utmSource = params.utm?.utm_source ?? resolved.utm_source;
+    const utmMedium = params.utm?.utm_medium ?? resolved.utm_medium;
+    const utmCampaign = params.utm?.utm_campaign ?? resolved.utm_campaign;
 
     const payload: Record<string, unknown> = {
       event_type: params.eventType,
