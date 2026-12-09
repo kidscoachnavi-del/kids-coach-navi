@@ -18,12 +18,7 @@ import {
   compressImageFileToDataUrl,
   formatJstTimestamp,
 } from '@/lib/kcn-photo-utils';
-import {
-  extractUtmFromSearchParams,
-  KcnUtmParams,
-  persistUtmToSessionStorage,
-  readUtmFromSessionStorage,
-} from '@/lib/kcn-utm';
+import { KcnUtmParams, resolveAndPersistClientUtm } from '@/lib/kcn-utm';
 import type { OnboardingValidationFieldKey } from '@/lib/kcn-funnel';
 import { trackFunnelEventClient } from '@/lib/kcn-funnel-client';
 import {
@@ -135,7 +130,7 @@ export default function CoachOnboardingDemo({
   const [followupSession, setFollowupSession] = useState<PhotoHandoffSession | null>(null);
   const [copiedFollowupUrl, setCopiedFollowupUrl] = useState(false);
 
-  // 流入計測用 UTM パラメータ（URLクエリ優先、なければ sessionStorage）
+  // 流入計測用 UTM パラメータ（URLクエリ優先、なければ sessionStorage またはリファラ推論値）
   const [utmParams, setUtmParams] = useState<KcnUtmParams>({
     utm_source: null,
     utm_medium: null,
@@ -144,14 +139,8 @@ export default function CoachOnboardingDemo({
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const fromQuery = extractUtmFromSearchParams(window.location.search);
-    persistUtmToSessionStorage(fromQuery);
-    const stored = readUtmFromSessionStorage();
-    setUtmParams({
-      utm_source: fromQuery.utm_source ?? stored.utm_source,
-      utm_medium: fromQuery.utm_medium ?? stored.utm_medium,
-      utm_campaign: fromQuery.utm_campaign ?? stored.utm_campaign,
-    });
+    const resolved = resolveAndPersistClientUtm();
+    setUtmParams(resolved);
   }, []);
 
   // オンボーディング ステップ計測用 ref（1セッション1回ガード）

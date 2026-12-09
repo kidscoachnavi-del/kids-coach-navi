@@ -114,3 +114,187 @@ export function readUtmFromSessionStorage(): KcnUtmParams {
     return empty;
   }
 }
+
+const FALLBACK_UTM_SOURCES = new Set(['organic_search', 'direct', 'referral']);
+
+const SEARCH_ENGINE_HOST_PATTERNS: RegExp[] = [
+  /^(?:www\.|m\.)?google\.(?:com|co\.jp|jp|com\.[a-z]{2}|co\.[a-z]{2}|[a-z]{2})$/,
+  /^google\.(?:com|co\.jp|jp)$/,
+  /^(?:[a-z0-9-]+\.)?search\.yahoo\.(?:co\.jp|com)$/,
+  /^(?:www\.)?yahoo\.co\.jp$/,
+  /(?:^|\.)bing\.com$/,
+  /(?:^|\.)duckduckgo\.com$/,
+  /(?:^|\.)ecosia\.org$/,
+  /(?:^|\.)baidu\.com$/,
+  /(?:^|\.)yandex\.(?:com|ru)$/,
+];
+
+const AI_SEARCH_HOST_PATTERNS: RegExp[] = [
+  /(?:^|\.)perplexity\.ai$/,
+  /(?:^|\.)chatgpt\.com$/,
+  /^chat\.openai\.com$/,
+  /^gemini\.google\.com$/,
+  /^copilot\.microsoft\.com$/,
+];
+
+/**
+ * document.referrer と現在ホストから、UTM未指定時のフォールバック流入元を推論する
+ */
+export function inferFallbackUtmFromReferrer(
+  referrer?: string | null,
+  currentHost?: string | null
+): KcnUtmParams {
+  const directUtm: KcnUtmParams = {
+    utm_source: 'direct',
+    utm_medium: 'none',
+    utm_campaign: null,
+  };
+
+  if (!referrer || typeof referrer !== 'string') {
+    return directUtm;
+  }
+  const trimmed = referrer.trim();
+  if (!trimmed) {
+    return directUtm;
+  }
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return directUtm;
+  }
+
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    return directUtm;
+  }
+
+  const refHost = parsed.hostname.trim().toLowerCase();
+  if (!refHost) {
+    return directUtm;
+  }
+
+  const normalizedCurrentHost =
+    typeof currentHost === 'string' ? currentHost.trim().toLowerCase() : '';
+  if (normalizedCurrentHost && refHost === normalizedCurrentHost) {
+    return directUtm;
+  }
+
+  if (AI_SEARCH_HOST_PATTERNS.some((pattern) => pattern.test(refHost))) {
+    return {
+      utm_source: 'organic_search',
+      utm_medium: 'ai_search',
+      utm_campaign: null,
+    };
+  }
+
+  if (SEARCH_ENGINE_HOST_PATTERNS.some((pattern) => pattern.test(refHost))) {
+    return {
+      utm_source: 'organic_search',
+      utm_medium: 'organic',
+      utm_campaign: null,
+    };
+  }
+
+  return {
+    utm_source: 'referral',
+    utm_medium: 'referral',
+    utm_campaign: null,
+  };
+}
+
+/**
+ * URLクエリ・sessionStorage保持値・リファラの優先順位に従ってクライアントUTMを解決する（純粋関数）
+ */
+export function resolveClientUtm(input: {
+  search: string | URLSearchParams;
+  stored?: Partial<KcnUtmParams> | null;
+  referrer?: string | null;
+  currentHost?: string | null;
+}): KcnUtmParams {
+  const fromQuery = extractUtmFromSearchParams(input.search);
+  const storedSource = sanitizeUtmValue(input.stored?.utm_source);
+  const storedMedium = sanitizeUtmValue(input.stored?.utm_medium);
+  const storedCampaign = sanitizeUtmValue(input.stored?.utm_campaign);
+
+  if (fromQuery.utm_source) {
+    if (storedSource && FALLBACK_UTM_SOURCES.has(storedSource)) {
+      return fromQuery;
+    }
+    return {
+      utm_source: fromQuery.utm_source,
+      utm_medium: fromQuery.utm_medium ?? storedMedium,
+      utm_campaign: fromQuery.utm_campaign ?? storedCampaign,
+    };
+  }
+
+  if (fromQuery.utm_medium || fromQuery.utm_campaign) {
+    if (storedSource) {
+      return {
+        utm_source: storedSource,
+        utm_medium: fromQuery.utm_medium ?? storedMedium,
+        utm_campaign: fromQuery.utm_campaign ?? storedCampaign,
+      };
+    }
+    const fallback = inferFallbackUtmFromReferrer(
+      input.referrer,
+      input.currentHost
+    );
+    return {
+      utm_source: fallback.utm_source,
+      utm_medium: fromQuery.utm_medium ?? fallback.utm_medium,
+      utm_campaign: fromQuery.utm_campaign ?? fallback.utm_campaign,
+    };
+  }
+
+  if (storedSource) {
+    return {
+      utm_source: storedSource,
+      utm_medium: storedMedium,
+      utm_campaign: storedCampaign,
+    };
+  }
+
+  return inferFallbackUtmFromReferrer(input.referrer, input.currentHost);
+}
+
+/**
+ * クライアント環境で UTM を解決して sessionStorage へ保存する
+ */
+export function resolveAndPersistClientUtm(options?: {
+  search?: string;
+  referrer?: string | null;
+  currentHost?: string | null;
+}): KcnUtmParams {
+  if (typeof window === 'undefined') {
+    return {
+      utm_source: null,
+      utm_medium: null,
+      utm_campaign: null,
+    };
+  }
+
+  const search = options?.search ?? window.location.search;
+  const referrer =
+    options?.referrer !== undefined ? options.referrer : document.referrer;
+  const currentHost =
+    options?.currentHost !== undefined
+      ? options.currentHost
+      : window.location.hostname;
+  const stored = readUtmFromSessionStorage();
+
+  const resolved = resolveClientUtm({
+    search,
+    stored,
+    referrer,
+    currentHost,
+  });
+
+  try {
+    window.sessionStorage.setItem(UTM_STORAGE_KEY, JSON.stringify(resolved));
+  } catch {
+    // ストレージ無効環境は無視
+  }
+
+  return resolved;
+}

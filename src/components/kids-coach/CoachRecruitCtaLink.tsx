@@ -3,9 +3,9 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import {
   appendUtmToUrl,
-  extractUtmFromSearchParams,
-  persistUtmToSessionStorage,
   readUtmFromSessionStorage,
+  resolveAndPersistClientUtm,
+  resolveClientUtm,
 } from '@/lib/kcn-utm';
 
 interface CoachRecruitCtaLinkProps {
@@ -17,7 +17,7 @@ interface CoachRecruitCtaLinkProps {
 const subscribeNoop = () => () => {};
 
 /**
- * コーチ募集LPのクエリにある utm_* を sessionStorage へ保持しつつ登録画面へ引き継ぐ CTA リンク
+ * コーチ募集LPのクエリにある utm_* またはリファラ推論値を sessionStorage へ保持しつつ登録画面へ引き継ぐ CTA リンク
  */
 export default function CoachRecruitCtaLink({
   baseUrl,
@@ -26,22 +26,20 @@ export default function CoachRecruitCtaLink({
 }: CoachRecruitCtaLinkProps) {
   useEffect(() => {
     if (typeof window === 'undefined') return;
-    const fromQuery = extractUtmFromSearchParams(window.location.search);
-    persistUtmToSessionStorage(fromQuery);
+    resolveAndPersistClientUtm();
   }, []);
 
   // SSR とハイドレーションの一致を保ちつつ、クライアント側では UTM 付き URL を同期算出する
   const href = useSyncExternalStore(
     subscribeNoop,
     () => {
-      const fromQuery = extractUtmFromSearchParams(window.location.search);
-      const stored = readUtmFromSessionStorage();
-      const merged = {
-        utm_source: fromQuery.utm_source ?? stored.utm_source,
-        utm_medium: fromQuery.utm_medium ?? stored.utm_medium,
-        utm_campaign: fromQuery.utm_campaign ?? stored.utm_campaign,
-      };
-      return appendUtmToUrl(baseUrl, merged);
+      const resolved = resolveClientUtm({
+        search: window.location.search,
+        stored: readUtmFromSessionStorage(),
+        referrer: document.referrer,
+        currentHost: window.location.hostname,
+      });
+      return appendUtmToUrl(baseUrl, resolved);
     },
     () => baseUrl
   );

@@ -20,6 +20,7 @@ const KCN_TEST_FILES = [
   'tests/for-gyms-pilot.test.ts',
   'tests/seo-aio-p0.test.ts',
   'tests/task-20261204-012-line-and-chat-notify.test.ts',
+  'tests/seo-aio-p1-4-organic-utm.test.ts',
 ];
 
 function resolveLocalTsxBin(): string | null {
